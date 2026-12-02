@@ -31,10 +31,11 @@ class RPGNN(nn.Module):
         )
 
         if fusion == "gating":
-            # 总分支数 = 1 (Ego) + num_scales (RWR scales)
             self.gate_lin = nn.Linear(hidden_dim, hidden_dim)
             self.gate_vec = nn.Linear(hidden_dim, 1, bias=False)
-            self.classifier = nn.Linear(hidden_dim * 2, out_dim)
+            self.classifier = nn.Linear(
+                hidden_dim, out_dim
+            )  # 输出维度回到 hidden_dim，减少小图过拟合
         elif fusion == "concat":
             self.classifier = nn.Linear(hidden_dim * (num_scales + 1), out_dim)
         else:
@@ -56,12 +57,12 @@ class RPGNN(nn.Module):
             scale_reps.append(h_k)
 
         if self.fusion == "gating":
-            # 对多尺度结构表征做自适应加权，再与 Ego 表征显式拼接（保留自特征纯净度）
-            H_stack = torch.stack(scale_reps, dim=1)  # [N, K+1, D]
+            # 将 h_ego 与 K+1 个 RWR 尺度统一放入门控竞争权重：[N, K+2, D]
+            all_reps = [h_ego] + scale_reps
+            H_stack = torch.stack(all_reps, dim=1)
             scores = self.gate_vec(torch.tanh(self.gate_lin(H_stack)))
             weights = F.softmax(scores, dim=1)
-            h_struct = (weights * H_stack).sum(dim=1)
-            z = torch.cat([h_ego, h_struct], dim=-1)
+            z = (weights * H_stack).sum(dim=1)
         else:
             z = torch.cat([h_ego] + scale_reps, dim=-1)
 

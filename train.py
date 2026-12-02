@@ -14,7 +14,7 @@ import torch
 import torch.nn.functional as F
 from tqdm import tqdm
 
-from src.data import generate_splits, get_dataset
+from src.data import get_splits, get_dataset
 from src.model import RPGNN
 from src.pruning_rwr import build_multiscale_rwr_operators, get_warmup_features
 
@@ -59,7 +59,7 @@ def main():
     device = "cuda" if torch.cuda.is_available() else "cpu"
     print(f"[{args.dataset.upper()}] Loading dataset (device={device})...", flush=True)
     data, in_dim, out_dim = get_dataset(args.dataset)
-    splits = generate_splits(data.y, num_splits=10, seed=42)
+    splits = get_splits(data.y, num_splits=10, seed=42)
     print(
         f"[{args.dataset.upper()}] Nodes={data.num_nodes}, Edges={data.num_edges}, "
         f"Feats={in_dim}, Classes={out_dim} | Device={device}",
