@@ -38,6 +38,11 @@ class RPGNN(nn.Module):
                 torch.full((num_scales,), 1.0 / num_scales)
             )
             self.classifier = nn.Linear(hidden_dim * 2, out_dim)
+        elif fusion == "res_zero":
+            self.scale_weights = nn.Parameter(torch.zeros(num_scales))
+            # Initialize the ego classifier in the same order as MLPBaseline.
+            self.classifier = nn.Linear(hidden_dim, out_dim)
+            self.struct_proj = nn.Linear(hidden_dim, hidden_dim, bias=False)
         elif fusion == "concat":
             self.classifier = nn.Linear(hidden_dim * (num_scales + 1), out_dim)
         else:
@@ -48,13 +53,16 @@ class RPGNN(nn.Module):
         h_ego = F.relu(self.input_proj(x))
         scale_reps = [torch.sparse.mm(op, h_ego) for op in operators]
 
-        if self.fusion == "signed_cat":
+        if self.fusion == "concat":
+            z = torch.cat([h_ego, *scale_reps], dim=-1)
+        else:
             h_struct = sum(
                 self.scale_weights[k] * scale_reps[k] for k in range(self.num_scales)
             )
-            z = torch.cat([h_ego, h_struct], dim=-1)
-        else:
-            z = torch.cat([h_ego, *scale_reps], dim=-1)
+            if self.fusion == "res_zero":
+                z = h_ego + self.struct_proj(h_struct)
+            else:
+                z = torch.cat([h_ego, h_struct], dim=-1)
 
         z = F.dropout(z, p=self.dropout, training=self.training)
         return self.classifier(z)

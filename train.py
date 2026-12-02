@@ -45,7 +45,10 @@ def parse_args():
     )
     parser.add_argument("--prune_rule", type=str, default="or", choices=["or", "and"])
     parser.add_argument(
-        "--fusion", type=str, default="signed_cat", choices=["signed_cat", "concat"]
+        "--fusion",
+        type=str,
+        default="signed_cat",
+        choices=["signed_cat", "concat", "res_zero"],
     )
     parser.add_argument(
         "--no_k0", action="store_true", help="Ablation: remove k=0 original graph"
