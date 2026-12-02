@@ -1,6 +1,7 @@
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from tqdm import tqdm
 
 torch.sparse.check_sparse_tensor_invariants.disable()
 
@@ -32,6 +33,7 @@ def get_warmup_features(
     lr=0.01,
     wd=5e-4,
     device="cpu",
+    show_progress: bool = False,
 ):
     """严格仅使用 train_mask 训练轻量 MLP，早停选 val_mask 最优，杜绝数据泄露。"""
     num_classes = int(y.max().item()) + 1
@@ -44,7 +46,12 @@ def get_warmup_features(
     best_val_acc = -1.0
     best_h = x_dev.detach()
 
-    for _ in range(epochs):
+    epoch_iter = (
+        tqdm(range(epochs), desc="MLP Warmup", leave=False)
+        if show_progress
+        else range(epochs)
+    )
+    for _ in epoch_iter:
         model.train()
         optimizer.zero_grad()
         logits, _ = model(x_dev)
@@ -61,6 +68,10 @@ def get_warmup_features(
             if val_acc > best_val_acc:
                 best_val_acc = val_acc
                 best_h = h.detach()
+                if show_progress:
+                    epoch_iter.set_postfix(
+                        val=f"{best_val_acc * 100:.1f}%", refresh=False
+                    )
 
     return best_h
 
@@ -137,6 +148,8 @@ def compute_sparse_rwr_topm(
     top_m: int = 32,
     chunk_size: int = 1024,
     device: str = "cpu",
+    show_progress: bool = False,
+    desc: str = "RWR Chunks",
 ):
     """
     分块稀疏幂迭代计算 RWR，并仅保留每个节点的 Top-M 邻居：
@@ -155,7 +168,11 @@ def compute_sparse_rwr_topm(
     all_rows, all_cols, all_vals = [], [], []
     m = min(top_m, num_nodes)
 
-    for start in range(0, num_nodes, chunk_size):
+    chunk_starts = range(0, num_nodes, chunk_size)
+    if show_progress and num_nodes > chunk_size:
+        chunk_starts = tqdm(chunk_starts, desc=desc, leave=False)
+
+    for start in chunk_starts:
         end = min(start + chunk_size, num_nodes)
         bs = end - start
 
@@ -197,29 +214,54 @@ def build_multiscale_rwr_operators(
     prune_mode: str = "prob",
     prune_rule: str = "or",
     device: str = "cpu",
+    show_progress: bool = False,
 ):
     """
     构建 K+1 个尺度的期望 RWR 传播算子列表 [S_0, S_1, ..., S_K]：
     - S_0: 原始图 RWR（保留跨类桥接路径）
     - S_k (k>=1): S 次蒙特卡洛概率剪枝后的平均 RWR 算子
     """
+    num_trials = S if prune_mode == "prob" else 1
+    total_steps = 1 + (num_trials * K if K > 0 else 0)
+    pbar = (
+        tqdm(total=total_steps, desc="Build RWR Operators", leave=False)
+        if show_progress
+        else None
+    )
+    chunk_pbar = show_progress and num_nodes > 4096
+
     operators = []
     # k = 0 (原始图)
+    if pbar is not None:
+        pbar.set_postfix_str("k=0", refresh=False)
     S0 = compute_sparse_rwr_topm(
-        edge_index, num_nodes, alpha=alpha, top_m=top_m, device=device
+        edge_index,
+        num_nodes,
+        alpha=alpha,
+        top_m=top_m,
+        device=device,
+        show_progress=chunk_pbar,
+        desc="RWR (k=0)",
     )
     operators.append(S0)
+    if pbar is not None:
+        pbar.update(1)
 
     if K == 0:
+        if pbar is not None:
+            pbar.close()
         return operators
 
     # 蒙特卡洛采样 S 次轨迹
     mc_accum = [None for _ in range(K)]
-    num_trials = S if prune_mode == "prob" else 1
 
-    for _ in range(num_trials):
+    for trial_idx in range(num_trials):
         curr_ei = edge_index.to(device)
         for k in range(K):
+            if pbar is not None:
+                pbar.set_postfix_str(
+                    f"MC {trial_idx + 1}/{num_trials}, k={k + 1}/{K}", refresh=False
+                )
             curr_ei = prune_edges_one_step(
                 curr_ei,
                 h_sim,
@@ -229,9 +271,20 @@ def build_multiscale_rwr_operators(
                 target_keep_ratio=0.85 if prune_mode != "prob" else None,
             )
             Sk = compute_sparse_rwr_topm(
-                curr_ei, num_nodes, alpha=alpha, top_m=top_m, device=device
+                curr_ei,
+                num_nodes,
+                alpha=alpha,
+                top_m=top_m,
+                device=device,
+                show_progress=chunk_pbar,
+                desc=f"RWR (MC {trial_idx + 1}/{num_trials}, k={k + 1})",
             )
             mc_accum[k] = Sk if mc_accum[k] is None else (mc_accum[k] + Sk).coalesce()
+            if pbar is not None:
+                pbar.update(1)
+
+    if pbar is not None:
+        pbar.close()
 
     for k in range(K):
         avg_Sk = torch.sparse_coo_tensor(

@@ -51,7 +51,9 @@ def run_diagnosis(dataset_name: str, K: int = 4, rule: str = "or"):
 
     # 1. 对比原始特征 X vs MLP 预热特征 H_mlp 的边区分 AUROC
     sim_raw = compute_edge_cosine(u_ei, x).cpu().numpy()
-    h_mlp = get_warmup_features(x, y, train_mask, val_mask, device=device)
+    h_mlp = get_warmup_features(
+        x, y, train_mask, val_mask, device=device, show_progress=True
+    )
     sim_mlp = compute_edge_cosine(u_ei, h_mlp).cpu().numpy()
 
     auroc_raw = roc_auc_score(labels_edge, sim_raw)
@@ -88,5 +90,7 @@ def run_diagnosis(dataset_name: str, K: int = 4, rule: str = "or"):
 
 
 if __name__ == "__main__":
-    for ds in ["texas", "wisconsin", "actor", "cora"]:
+    datasets = ["texas", "wisconsin", "actor", "cora"]
+    for idx, ds in enumerate(datasets, start=1):
+        print(f"\n>>> [{idx}/{len(datasets)}] Diagnosing {ds.upper()}...", flush=True)
         run_diagnosis(ds, K=4, rule="or")

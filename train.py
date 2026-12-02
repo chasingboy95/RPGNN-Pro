@@ -12,6 +12,7 @@ import time
 import numpy as np
 import torch
 import torch.nn.functional as F
+from tqdm import tqdm
 
 from src.data import generate_splits, get_dataset
 from src.model import RPGNN
@@ -56,8 +57,14 @@ def parse_args():
 def main():
     args = parse_args()
     device = "cuda" if torch.cuda.is_available() else "cpu"
+    print(f"[{args.dataset.upper()}] Loading dataset (device={device})...", flush=True)
     data, in_dim, out_dim = get_dataset(args.dataset)
     splits = generate_splits(data.y, num_splits=10, seed=42)
+    print(
+        f"[{args.dataset.upper()}] Nodes={data.num_nodes}, Edges={data.num_edges}, "
+        f"Feats={in_dim}, Classes={out_dim} | Device={device}",
+        flush=True,
+    )
 
     x, y = data.x.to(device), data.y.to(device)
     test_accs, pre_times, train_times = [], [], []
@@ -65,7 +72,10 @@ def main():
     if device == "cuda":
         torch.cuda.reset_peak_memory_stats()
 
-    for split_id, (tr_mask, va_mask, te_mask) in enumerate(splits):
+    split_pbar = tqdm(
+        enumerate(splits), total=len(splits), desc=f"[{args.dataset.upper()}] Splits"
+    )
+    for split_id, (tr_mask, va_mask, te_mask) in split_pbar:
         torch.manual_seed(42 + split_id)
         tr_mask, va_mask, te_mask = (
             tr_mask.to(device),
@@ -76,7 +86,9 @@ def main():
         # 1. 静态预处理：MLP 预热 + 蒙特卡洛期望 RWR
         t0 = time.time()
         h_sim = (
-            get_warmup_features(x, y, tr_mask, va_mask, device=device)
+            get_warmup_features(
+                x, y, tr_mask, va_mask, device=device, show_progress=True
+            )
             if args.use_mlp_warmup
             else x
         )
@@ -91,10 +103,12 @@ def main():
             prune_mode=args.prune_mode,
             prune_rule=args.prune_rule,
             device=device,
+            show_progress=True,
         )
         if args.no_k0 and len(operators) > 1:
             operators = operators[1:]
-        pre_times.append(time.time() - t0)
+        pre_time = time.time() - t0
+        pre_times.append(pre_time)
 
         # 2. 训练 RPGNN
         model = RPGNN(
@@ -106,7 +120,12 @@ def main():
 
         best_val, best_test = 0.0, 0.0
         t1 = time.time()
-        for _ in range(args.epochs):
+        epoch_pbar = tqdm(
+            range(args.epochs),
+            desc=f"Split {split_id + 1}/{len(splits)} Train",
+            leave=False,
+        )
+        for epoch in epoch_pbar:
             model.train()
             optimizer.zero_grad()
             out = model(x, operators)
@@ -122,8 +141,23 @@ def main():
                     best_val = val_acc
                     best_test = (pred[te_mask] == y[te_mask]).float().mean().item()
 
-        train_times.append(time.time() - t1)
+            if (epoch + 1) % 20 == 0 or epoch == args.epochs - 1:
+                epoch_pbar.set_postfix(
+                    loss=f"{loss.item():.3f}",
+                    val=f"{best_val * 100:.1f}%",
+                    test=f"{best_test * 100:.1f}%",
+                    refresh=False,
+                )
+
+        train_time = time.time() - t1
+        train_times.append(train_time)
         test_accs.append(best_test * 100.0)
+        split_pbar.set_postfix(avg_test=f"{np.mean(test_accs):.2f}%", refresh=False)
+        tqdm.write(
+            f"[Split {split_id + 1:02d}/{len(splits)}] "
+            f"Pre: {pre_time:.2f}s | Train: {train_time:.2f}s | "
+            f"Best Val: {best_val * 100:.2f}% | Test: {best_test * 100:.2f}%"
+        )
 
     peak_mem = (
         torch.cuda.max_memory_allocated() / (1024**2) if device == "cuda" else 0.0
