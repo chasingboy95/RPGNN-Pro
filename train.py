@@ -12,6 +12,7 @@ import time
 import numpy as np
 import torch
 import torch.nn.functional as F
+from sklearn.metrics import roc_auc_score
 from tqdm import tqdm
 
 from src.data import get_splits, get_dataset
@@ -36,6 +37,10 @@ def parse_args():
     parser.add_argument("--dropout", type=float, default=0.6)
     parser.add_argument("--lr", type=float, default=0.01)
     parser.add_argument("--wd", type=float, default=5e-4)
+    parser.add_argument(
+        "--struct_wd", type=float, default=5e-4,
+        help="Weight decay for struct_proj and scale_weights",
+    )
     parser.add_argument("--epochs", type=int, default=300)
     parser.add_argument(
         "--prune_mode",
@@ -68,8 +73,22 @@ def parse_args():
     return args
 
 
+def eval_metric(
+    logits: torch.Tensor, y: torch.Tensor, mask: torch.Tensor, is_binary: bool
+) -> float:
+    scores, labels = logits[mask], y[mask]
+    if is_binary:
+        probs = scores.softmax(dim=-1)[:, 1].cpu().numpy()
+        return float(roc_auc_score(labels.cpu().numpy(), probs))
+    pred = scores.argmax(dim=-1)
+    return (pred == labels).float().mean().item()
+
+
 def main():
     args = parse_args()
+    dataset_name = args.dataset.lower()
+    is_binary = dataset_name in {"minesweeper", "tolokers"}
+    metric_name = "ROC-AUC" if is_binary else "Acc"
     device = "cuda" if torch.cuda.is_available() else "cpu"
     print(f"[{args.dataset.upper()}] Loading dataset (device={device})...", flush=True)
     data, in_dim, out_dim = get_dataset(args.dataset)
@@ -81,7 +100,7 @@ def main():
     )
 
     x, y = data.x.to(device), data.y.to(device)
-    test_accs, pre_times, train_times = [], [], []
+    test_scores, pre_times, train_times = [], [], []
 
     if device == "cuda":
         torch.cuda.reset_peak_memory_stats()
@@ -131,12 +150,22 @@ def main():
             model = RPGNN(
                 in_dim, args.hidden, out_dim, len(operators), args.dropout, args.fusion
             ).to(device)
-        optimizer = torch.optim.Adam(
-            model.parameters(), lr=args.lr, weight_decay=args.wd
-        )
+        if args.baseline_mlp:
+            params = model.parameters()
+        else:
+            base_params, struct_params = [], []
+            for name, param in model.named_parameters():
+                group = struct_params if name.split(".", 1)[0] in {
+                    "scale_weights", "struct_proj",
+                } else base_params
+                group.append(param)
+            params = [{"params": base_params}]
+            if struct_params:
+                params.append({"params": struct_params, "weight_decay": args.struct_wd})
+        optimizer = torch.optim.Adam(params, lr=args.lr, weight_decay=args.wd)
 
-        best_val_acc, best_val_loss = -1.0, float("inf")
-        best_pred = None
+        best_val_score, best_val_loss = -1.0, float("inf")
+        best_logits = None
         t1 = time.time()
         epoch_pbar = tqdm(
             range(args.epochs),
@@ -155,28 +184,27 @@ def main():
             with torch.no_grad():
                 logits = model(x, operators)
                 val_loss = F.cross_entropy(logits[va_mask], y[va_mask]).item()
-                pred = logits.argmax(dim=-1)
-                val_acc = (pred[va_mask] == y[va_mask]).float().mean().item()
-                if (val_acc, -val_loss) > (best_val_acc, -best_val_loss):
-                    best_val_acc, best_val_loss = val_acc, val_loss
-                    best_pred = pred
+                val_score = eval_metric(logits, y, va_mask, is_binary)
+                if (val_score, -val_loss) > (best_val_score, -best_val_loss):
+                    best_val_score, best_val_loss = val_score, val_loss
+                    best_logits = logits
 
             if (epoch + 1) % 20 == 0 or epoch == args.epochs - 1:
                 epoch_pbar.set_postfix(
                     loss=f"{loss.item():.3f}",
-                    val=f"{best_val_acc * 100:.1f}%",
+                    val=f"{best_val_score * 100:.1f}%",
                     refresh=False,
                 )
 
-        best_test = (best_pred[te_mask] == y[te_mask]).float().mean().item()
+        best_test = eval_metric(best_logits, y, te_mask, is_binary)
         train_time = time.time() - t1
         train_times.append(train_time)
-        test_accs.append(best_test * 100.0)
-        split_pbar.set_postfix(avg_test=f"{np.mean(test_accs):.2f}%", refresh=False)
+        test_scores.append(best_test * 100.0)
+        split_pbar.set_postfix(avg_test=f"{np.mean(test_scores):.2f}%", refresh=False)
         tqdm.write(
             f"[Split {split_id + 1:02d}/{len(splits)}] "
             f"Pre: {pre_time:.2f}s | Train: {train_time:.2f}s | "
-            f"Best Val: {best_val_acc * 100:.2f}% | Test: {best_test * 100:.2f}%"
+            f"Best Val: {best_val_score * 100:.2f}% | Test: {best_test * 100:.2f}%"
         )
 
     tag = "MLP" if args.baseline_mlp else f"RPGNN-{args.fusion}"
@@ -184,7 +212,7 @@ def main():
         torch.cuda.max_memory_allocated() / (1024**2) if device == "cuda" else 0.0
     )
     print(
-        f"\n[{args.dataset.upper()} | {tag}] 10-Split Test Acc: {np.mean(test_accs):.2f} ± {np.std(test_accs):.2f}%"
+        f"\n[{args.dataset.upper()} | {tag}] 10-Split Test {metric_name}: {np.mean(test_scores):.2f} ± {np.std(test_scores):.2f}%"
     )
     print(
         f"Avg Preprocess Time: {np.mean(pre_times):.2f}s | Avg Train Time: {np.mean(train_times):.2f}s | Peak GPU Mem: {peak_mem:.1f} MB"
