@@ -15,7 +15,7 @@ import torch.nn.functional as F
 from tqdm import tqdm
 
 from src.data import get_splits, get_dataset
-from src.model import RPGNN
+from src.model import MLPBaseline, RPGNN
 from src.pruning_rwr import build_multiscale_rwr_operators, get_warmup_features
 
 
@@ -37,7 +37,6 @@ def parse_args():
     parser.add_argument("--lr", type=float, default=0.01)
     parser.add_argument("--wd", type=float, default=5e-4)
     parser.add_argument("--epochs", type=int, default=300)
-    parser.add_argument("--use_mlp_warmup", action="store_true", default=True)
     parser.add_argument(
         "--prune_mode",
         type=str,
@@ -46,12 +45,18 @@ def parse_args():
     )
     parser.add_argument("--prune_rule", type=str, default="or", choices=["or", "and"])
     parser.add_argument(
-        "--fusion", type=str, default="gating", choices=["gating", "concat"]
+        "--fusion", type=str, default="signed_cat", choices=["signed_cat", "concat"]
     )
     parser.add_argument(
         "--no_k0", action="store_true", help="Ablation: remove k=0 original graph"
     )
-    return parser.parse_args()
+    parser.add_argument(
+        "--baseline_mlp", action="store_true", help="Run MLP on the same splits"
+    )
+    args = parser.parse_args()
+    if args.epochs < 1:
+        parser.error("--epochs must be positive")
+    return args
 
 
 def main():
@@ -83,42 +88,42 @@ def main():
             te_mask.to(device),
         )
 
-        # 1. 静态预处理：MLP 预热 + 蒙特卡洛期望 RWR
         t0 = time.time()
-        h_sim = (
-            get_warmup_features(
-                x, y, tr_mask, va_mask, device=device, show_progress=True
+        operators = []
+        if not args.baseline_mlp:
+            h_sim = get_warmup_features(
+                x, y, tr_mask, device=device, show_progress=True
             )
-            if args.use_mlp_warmup
-            else x
-        )
-        operators = build_multiscale_rwr_operators(
-            data.edge_index,
-            h_sim,
-            data.num_nodes,
-            K=args.K,
-            S=args.S,
-            alpha=args.alpha,
-            top_m=args.top_m,
-            prune_mode=args.prune_mode,
-            prune_rule=args.prune_rule,
-            device=device,
-            show_progress=True,
-        )
-        if args.no_k0 and len(operators) > 1:
-            operators = operators[1:]
+            operators = build_multiscale_rwr_operators(
+                data.edge_index,
+                h_sim,
+                data.num_nodes,
+                K=args.K,
+                S=args.S,
+                alpha=args.alpha,
+                top_m=args.top_m,
+                prune_mode=args.prune_mode,
+                prune_rule=args.prune_rule,
+                device=device,
+                show_progress=True,
+            )
+            if args.no_k0 and len(operators) > 1:
+                operators = operators[1:]
         pre_time = time.time() - t0
         pre_times.append(pre_time)
 
-        # 2. 训练 RPGNN
-        model = RPGNN(
-            in_dim, args.hidden, out_dim, len(operators), args.dropout, args.fusion
-        ).to(device)
+        if args.baseline_mlp:
+            model = MLPBaseline(in_dim, args.hidden, out_dim, args.dropout).to(device)
+        else:
+            model = RPGNN(
+                in_dim, args.hidden, out_dim, len(operators), args.dropout, args.fusion
+            ).to(device)
         optimizer = torch.optim.Adam(
             model.parameters(), lr=args.lr, weight_decay=args.wd
         )
 
-        best_val, best_test = 0.0, 0.0
+        best_val_acc, best_val_loss = -1.0, float("inf")
+        best_pred = None
         t1 = time.time()
         epoch_pbar = tqdm(
             range(args.epochs),
@@ -135,20 +140,22 @@ def main():
 
             model.eval()
             with torch.no_grad():
-                pred = model(x, operators).argmax(dim=-1)
+                logits = model(x, operators)
+                val_loss = F.cross_entropy(logits[va_mask], y[va_mask]).item()
+                pred = logits.argmax(dim=-1)
                 val_acc = (pred[va_mask] == y[va_mask]).float().mean().item()
-                if val_acc > best_val:
-                    best_val = val_acc
-                    best_test = (pred[te_mask] == y[te_mask]).float().mean().item()
+                if (val_acc, -val_loss) > (best_val_acc, -best_val_loss):
+                    best_val_acc, best_val_loss = val_acc, val_loss
+                    best_pred = pred
 
             if (epoch + 1) % 20 == 0 or epoch == args.epochs - 1:
                 epoch_pbar.set_postfix(
                     loss=f"{loss.item():.3f}",
-                    val=f"{best_val * 100:.1f}%",
-                    test=f"{best_test * 100:.1f}%",
+                    val=f"{best_val_acc * 100:.1f}%",
                     refresh=False,
                 )
 
+        best_test = (best_pred[te_mask] == y[te_mask]).float().mean().item()
         train_time = time.time() - t1
         train_times.append(train_time)
         test_accs.append(best_test * 100.0)
@@ -156,14 +163,15 @@ def main():
         tqdm.write(
             f"[Split {split_id + 1:02d}/{len(splits)}] "
             f"Pre: {pre_time:.2f}s | Train: {train_time:.2f}s | "
-            f"Best Val: {best_val * 100:.2f}% | Test: {best_test * 100:.2f}%"
+            f"Best Val: {best_val_acc * 100:.2f}% | Test: {best_test * 100:.2f}%"
         )
 
+    tag = "MLP" if args.baseline_mlp else f"RPGNN-{args.fusion}"
     peak_mem = (
         torch.cuda.max_memory_allocated() / (1024**2) if device == "cuda" else 0.0
     )
     print(
-        f"\n[{args.dataset.upper()}] 10-Split Test Acc: {np.mean(test_accs):.2f} ± {np.std(test_accs):.2f}%"
+        f"\n[{args.dataset.upper()} | {tag}] 10-Split Test Acc: {np.mean(test_accs):.2f} ± {np.std(test_accs):.2f}%"
     )
     print(
         f"Avg Preprocess Time: {np.mean(pre_times):.2f}s | Avg Train Time: {np.mean(train_times):.2f}s | Peak GPU Mem: {peak_mem:.1f} MB"

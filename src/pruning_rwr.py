@@ -27,53 +27,42 @@ def get_warmup_features(
     x,
     y,
     train_mask,
-    val_mask,
+    val_mask=None,
     hidden_dim=64,
-    epochs=200,
+    epochs=100,
     lr=0.01,
     wd=5e-4,
     device="cpu",
     show_progress: bool = False,
 ):
-    """严格仅使用 train_mask 训练轻量 MLP，早停选 val_mask 最优，杜绝数据泄露。"""
+    """使用训练节点优化 MLP，返回最后一轮的节点表示。
+
+    val_mask 保留用于兼容旧调用。
+    """
     num_classes = int(y.max().item()) + 1
     model = WarmupMLP(x.size(1), hidden_dim, num_classes).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=wd)
 
     x_dev, y_dev = x.to(device), y.to(device)
-    tr_mask, va_mask = train_mask.to(device), val_mask.to(device)
-
-    best_val_acc = -1.0
-    best_h = x_dev.detach()
+    tr_mask = train_mask.to(device)
 
     epoch_iter = (
         tqdm(range(epochs), desc="MLP Warmup", leave=False)
         if show_progress
         else range(epochs)
     )
+    model.train()
     for _ in epoch_iter:
-        model.train()
         optimizer.zero_grad()
         logits, _ = model(x_dev)
         loss = F.cross_entropy(logits[tr_mask], y_dev[tr_mask])
         loss.backward()
         optimizer.step()
 
-        model.eval()
-        with torch.no_grad():
-            logits, h = model(x_dev)
-            val_acc = (
-                (logits[va_mask].argmax(dim=-1) == y_dev[va_mask]).float().mean().item()
-            )
-            if val_acc > best_val_acc:
-                best_val_acc = val_acc
-                best_h = h.detach()
-                if show_progress:
-                    epoch_iter.set_postfix(
-                        val=f"{best_val_acc * 100:.1f}%", refresh=False
-                    )
-
-    return best_h
+    model.eval()
+    with torch.no_grad():
+        _, h = model(x_dev)
+    return h.detach()
 
 
 def compute_edge_cosine(edge_index: torch.Tensor, h: torch.Tensor, eps: float = 1e-8):
