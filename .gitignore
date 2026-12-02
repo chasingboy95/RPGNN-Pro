@@ -7,15 +7,12 @@ __pycache__/
 .venv/
 venv/
 
-# Datasets, checkpoints, logs, and temporary files
-data/
+# Checkpoints, logs, and temporary files
 cache/
 logs/
 results/
 tmp/
-*.pt
 *.pth
-*.npz
 
 # OS / Editor
 .DS_Store
