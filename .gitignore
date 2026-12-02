@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.venv/
+venv/
+
+# Datasets, checkpoints, logs, and temporary files
+data/
+cache/
+logs/
+results/
+tmp/
+*.pt
+*.pth
+*.npz
+
+# OS / Editor
+.DS_Store
