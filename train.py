@@ -59,7 +59,7 @@ def main():
     device = "cuda" if torch.cuda.is_available() else "cpu"
     print(f"[{args.dataset.upper()}] Loading dataset (device={device})...", flush=True)
     data, in_dim, out_dim = get_dataset(args.dataset)
-    splits = get_splits(data.y, num_splits=10, seed=42)
+    splits = get_splits(data, num_splits=10, seed=42)
     print(
         f"[{args.dataset.upper()}] Nodes={data.num_nodes}, Edges={data.num_edges}, "
         f"Feats={in_dim}, Classes={out_dim} | Device={device}",
