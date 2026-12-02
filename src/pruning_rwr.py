@@ -1,3 +1,9 @@
+import hashlib
+import os
+import pickle
+import tempfile
+from pathlib import Path
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -210,36 +216,36 @@ def build_multiscale_rwr_operators(
     - S_0: 原始图 RWR（保留跨类桥接路径）
     - S_k (k>=1): S 次蒙特卡洛概率剪枝后的平均 RWR 算子
     """
-    num_trials = S if prune_mode == "prob" else 1
-    total_steps = 1 + (num_trials * K if K > 0 else 0)
-    pbar = (
-        tqdm(total=total_steps, desc="Build RWR Operators", leave=False)
-        if show_progress
-        else None
-    )
-    chunk_pbar = show_progress and num_nodes > 4096
-
-    operators = []
-    # k = 0 (原始图)
-    if pbar is not None:
-        pbar.set_postfix_str("k=0", refresh=False)
-    S0 = compute_sparse_rwr_topm(
+    original = compute_sparse_rwr_topm(
         edge_index,
         num_nodes,
         alpha=alpha,
         top_m=top_m,
         device=device,
-        show_progress=chunk_pbar,
+        show_progress=show_progress and num_nodes > 4096,
         desc="RWR (k=0)",
     )
-    operators.append(S0)
-    if pbar is not None:
-        pbar.update(1)
+    pruned = _build_pruned_rwr_operators(
+        edge_index, h_sim, num_nodes, K, S, alpha, top_m, prune_mode,
+        prune_rule, device, show_progress,
+    )
+    return [original, *pruned]
 
+
+def _build_pruned_rwr_operators(
+    edge_index, h_sim, num_nodes, K, S, alpha, top_m, prune_mode,
+    prune_rule, device, show_progress,
+):
     if K == 0:
-        if pbar is not None:
-            pbar.close()
-        return operators
+        return []
+
+    num_trials = S if prune_mode == "prob" else 1
+    pbar = (
+        tqdm(total=num_trials * K, desc="Build Pruned RWR Operators", leave=False)
+        if show_progress
+        else None
+    )
+    chunk_pbar = show_progress and num_nodes > 4096
 
     # 蒙特卡洛采样 S 次轨迹
     mc_accum = [None for _ in range(K)]
@@ -275,6 +281,7 @@ def build_multiscale_rwr_operators(
     if pbar is not None:
         pbar.close()
 
+    operators = []
     for k in range(K):
         avg_Sk = torch.sparse_coo_tensor(
             mc_accum[k].indices(),
@@ -285,3 +292,133 @@ def build_multiscale_rwr_operators(
         operators.append(avg_Sk)
 
     return operators
+
+
+# Bump the version when warmup, pruning, or RWR implementation changes.
+_CACHE_VERSION = 1
+
+
+def _cache_key(settings, *tensors):
+    digest = hashlib.sha256(repr((_CACHE_VERSION, settings)).encode())
+    for tensor in tensors:
+        tensor = tensor.detach().cpu().contiguous()
+        digest.update(repr((tuple(tensor.shape), tensor.dtype)).encode())
+        digest.update(tensor.reshape(-1).view(torch.uint8).numpy())
+    return digest.hexdigest()
+
+
+def _load_cache(path):
+    try:
+        return torch.load(path, map_location="cpu", weights_only=True)
+    except (FileNotFoundError, EOFError, RuntimeError, pickle.UnpicklingError):
+        return None
+
+
+def _save_cache(path, payload):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, suffix=".tmp", delete=False) as f:
+        temp_path = Path(f.name)
+    try:
+        torch.save(payload, temp_path)
+        os.replace(temp_path, path)
+    finally:
+        temp_path.unlink(missing_ok=True)
+
+
+def get_or_build_operators(
+    dataset_name: str,
+    split_id: int,
+    edge_index: torch.Tensor,
+    x: torch.Tensor,
+    y: torch.Tensor,
+    tr_mask: torch.Tensor,
+    num_nodes: int,
+    K: int = 4,
+    S: int = 5,
+    alpha: float = 0.5,
+    top_m: int = 32,
+    prune_mode: str = "prob",
+    prune_rule: str = "or",
+    cache_dir: str = "./cache",
+    use_cache: bool = True,
+    device: str = "cpu",
+    show_progress: bool = False,
+):
+    """Share the original RWR and cache each split's supervised pruning separately."""
+    if K > 0 and prune_mode == "prob" and S < 1:
+        raise ValueError("Probabilistic pruning requires at least one sample")
+
+    device = torch.device(device)
+    original = None
+    if use_cache:
+        cache_root = Path(cache_dir)
+        backend = device.type
+        if device.type == "cuda":
+            backend = (backend, torch.version.cuda, torch.cuda.get_device_name(device))
+        original_key = _cache_key(
+            (torch.__version__, torch.get_default_dtype(), backend, num_nodes, alpha, top_m),
+            edge_index,
+        )
+        original_path = cache_root / (
+            f"{dataset_name}_S0_a{alpha}_m{top_m}_{original_key}.pt"
+        )
+        original = _load_cache(original_path)
+
+    if original is None:
+        original = compute_sparse_rwr_topm(
+            edge_index,
+            num_nodes,
+            alpha=alpha,
+            top_m=top_m,
+            device=device,
+            show_progress=show_progress and num_nodes > 4096,
+            desc="RWR (k=0)",
+        )
+        if use_cache:
+            _save_cache(original_path, original.cpu())
+    original = original.to(device)
+
+    if K == 0:
+        return [original]
+
+    if use_cache:
+        cuda_rng = torch.cuda.get_rng_state(device) if device.type == "cuda" else None
+        rng_states = [torch.get_rng_state()]
+        if cuda_rng is not None:
+            rng_states.append(cuda_rng)
+        # Warmup reads training labels and uses the full class count for its output size.
+        pruned_key = _cache_key(
+            (original_key, split_id, K, S, prune_mode, prune_rule, int(y.max().item())),
+            x, tr_mask, y[tr_mask], *rng_states,
+        )
+        pruned_path = cache_root / (
+            f"{dataset_name}_sp{split_id}_K{K}_S{S}_a{alpha}_m{top_m}_"
+            f"{prune_mode}_{prune_rule}_{pruned_key}.pt"
+        )
+        cached = _load_cache(pruned_path)
+        if cached is not None:
+            # Match the model initialization and dropout stream after uncached preprocessing.
+            torch.set_rng_state(cached["cpu_rng"])
+            if device.type == "cuda":
+                torch.cuda.set_rng_state(cached["cuda_rng"], device)
+            return [original, *(op.to(device) for op in cached["operators"])]
+
+    h_sim = get_warmup_features(
+        x, y, tr_mask, device=device, show_progress=show_progress
+    )
+    pruned = _build_pruned_rwr_operators(
+        edge_index, h_sim, num_nodes, K, S, alpha, top_m, prune_mode,
+        prune_rule, device, show_progress,
+    )
+    if use_cache:
+        _save_cache(
+            pruned_path,
+            {
+                "operators": [op.cpu() for op in pruned],
+                "cpu_rng": torch.get_rng_state(),
+                "cuda_rng": (
+                    torch.cuda.get_rng_state(device) if device.type == "cuda" else None
+                ),
+            },
+        )
+    return [original, *pruned]

@@ -16,7 +16,7 @@ from tqdm import tqdm
 
 from src.data import get_splits, get_dataset
 from src.model import MLPBaseline, RPGNN
-from src.pruning_rwr import build_multiscale_rwr_operators, get_warmup_features
+from src.pruning_rwr import get_or_build_operators
 
 
 def parse_args():
@@ -53,6 +53,12 @@ def parse_args():
     parser.add_argument(
         "--baseline_mlp", action="store_true", help="Run MLP on the same splits"
     )
+    parser.add_argument("--cache_dir", type=str, default="./cache")
+    parser.add_argument(
+        "--no_cache",
+        action="store_true",
+        help="Bypass the disk cache when benchmarking preprocessing",
+    )
     args = parser.parse_args()
     if args.epochs < 1:
         parser.error("--epochs must be positive")
@@ -82,35 +88,39 @@ def main():
     )
     for split_id, (tr_mask, va_mask, te_mask) in split_pbar:
         torch.manual_seed(42 + split_id)
-        tr_mask, va_mask, te_mask = (
-            tr_mask.to(device),
-            va_mask.to(device),
-            te_mask.to(device),
-        )
-
         t0 = time.time()
         operators = []
         if not args.baseline_mlp:
-            h_sim = get_warmup_features(
-                x, y, tr_mask, device=device, show_progress=True
-            )
-            operators = build_multiscale_rwr_operators(
-                data.edge_index,
-                h_sim,
-                data.num_nodes,
+            operators = get_or_build_operators(
+                dataset_name=args.dataset.lower(),
+                split_id=split_id,
+                edge_index=data.edge_index,
+                x=data.x,
+                y=data.y,
+                tr_mask=tr_mask,
+                num_nodes=data.num_nodes,
                 K=args.K,
                 S=args.S,
                 alpha=args.alpha,
                 top_m=args.top_m,
                 prune_mode=args.prune_mode,
                 prune_rule=args.prune_rule,
+                cache_dir=args.cache_dir,
+                use_cache=not args.no_cache,
                 device=device,
                 show_progress=True,
             )
             if args.no_k0 and len(operators) > 1:
                 operators = operators[1:]
+            if device == "cuda":
+                torch.cuda.synchronize()
         pre_time = time.time() - t0
         pre_times.append(pre_time)
+        tr_mask, va_mask, te_mask = (
+            tr_mask.to(device),
+            va_mask.to(device),
+            te_mask.to(device),
+        )
 
         if args.baseline_mlp:
             model = MLPBaseline(in_dim, args.hidden, out_dim, args.dropout).to(device)
