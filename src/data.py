@@ -15,7 +15,7 @@ def get_dataset(name: str, root: str = "./data"):
         dataset = WebKB(root=os.path.join(root, "WebKB"), name=name_lower.capitalize())
     elif name_lower == "actor":
         dataset = Actor(root=os.path.join(root, "Actor"))
-    elif name_lower in ["roman-empire", "amazon-ratings"]:
+    elif name_lower in ["roman-empire", "amazon-ratings", "minesweeper", "tolokers"]:
         dataset = HeterophilousGraphDataset(
             root=os.path.join(root, "Hetero"), name=name_lower
         )
@@ -57,7 +57,7 @@ def generate_splits(
 
 
 def get_splits(data, num_splits: int = 10, seed: int = 42):
-    """WebKB / Actor / Roman-Empire 直接使用官方 10-Split；Planetoid 生成 48/32/20 划分。"""
+    """WebKB / Actor / HeterophilousGraphDataset 使用官方 10-Split；Planetoid 生成 48/32/20 划分。"""
     if (
         hasattr(data, "train_mask")
         and data.train_mask.dim() == 2
