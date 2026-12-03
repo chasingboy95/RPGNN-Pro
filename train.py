@@ -5,7 +5,7 @@ warnings.filterwarnings(
     message=r".*torch\.jit\.script.*is deprecated.*",
     category=FutureWarning,
 )
-from src.pruning_rwr import get_or_build_operators, strip_diagonal_and_rownorm
+
 import argparse
 import time
 
@@ -15,9 +15,9 @@ import torch.nn.functional as F
 from sklearn.metrics import roc_auc_score
 from tqdm import tqdm
 
-from src.data import get_splits, get_dataset
-from src.model import MLPBaseline, RPGNN
-from src.pruning_rwr import get_or_build_operators
+from src.data import get_dataset, get_splits
+from src.model import RPGNN, MLPBaseline
+from src.pruning_rwr import get_or_build_operators, strip_diagonal_and_rownorm
 
 
 def parse_args():
@@ -38,7 +38,9 @@ def parse_args():
     parser.add_argument("--lr", type=float, default=0.01)
     parser.add_argument("--wd", type=float, default=5e-4)
     parser.add_argument(
-        "--struct_wd", type=float, default=5e-4,
+        "--struct_wd",
+        type=float,
+        default=5e-4,
         help="Weight decay for struct_proj and scale_weights",
     )
     parser.add_argument("--epochs", type=int, default=300)
@@ -119,7 +121,7 @@ def main():
         operators = []
         if not args.baseline_mlp:
             operators = get_or_build_operators(
-                dataset_name=args.dataset.lower(),
+                dataset_name=dataset_name,
                 split_id=split_id,
                 edge_index=data.edge_index,
                 x=data.x,
@@ -153,22 +155,23 @@ def main():
 
         if args.baseline_mlp:
             model = MLPBaseline(in_dim, args.hidden, out_dim, args.dropout).to(device)
+            params = model.parameters()
         else:
             model = RPGNN(
                 in_dim, args.hidden, out_dim, len(operators), args.dropout, args.fusion
             ).to(device)
-        if args.baseline_mlp:
-            params = model.parameters()
-        else:
             base_params, struct_params = [], []
             for name, param in model.named_parameters():
-                group = struct_params if name.split(".", 1)[0] in {
-                    "scale_weights", "struct_proj",
-                } else base_params
+                group = (
+                    struct_params
+                    if name.split(".", 1)[0] in {"scale_weights", "struct_proj"}
+                    else base_params
+                )
                 group.append(param)
             params = [{"params": base_params}]
             if struct_params:
                 params.append({"params": struct_params, "weight_decay": args.struct_wd})
+
         optimizer = torch.optim.Adam(params, lr=args.lr, weight_decay=args.wd)
 
         best_val_score, best_val_loss = -1.0, float("inf")
@@ -214,7 +217,8 @@ def main():
             f"Best Val: {best_val_score * 100:.2f}% | Test: {best_test * 100:.2f}%"
         )
 
-    tag = "MLP" if args.baseline_mlp else f"RPGNN-{args.fusion}"
+    zd_tag = "-zd" if args.zero_diag else ""
+    tag = "MLP" if args.baseline_mlp else f"RPGNN-{args.fusion}{zd_tag}"
     peak_mem = (
         torch.cuda.max_memory_allocated() / (1024**2) if device == "cuda" else 0.0
     )
