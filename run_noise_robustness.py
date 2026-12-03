@@ -5,13 +5,48 @@ import time
 
 import numpy as np
 import torch
+import torch.nn as nn
 import torch.nn.functional as F
 from sklearn.metrics import roc_auc_score
+from torch_geometric.nn.conv.gcn_conv import gcn_norm
+from torch_geometric.utils import remove_self_loops
 
-from run_baselines import BINARY_DATASETS, H2GCN, build_norm_adj
 from src.data import get_dataset, get_splits
 from src.model import RPGNN
 from src.pruning_rwr import get_or_build_operators, strip_diagonal_and_rownorm
+
+BINARY_DATASETS = {"minesweeper", "tolokers"}
+
+
+def build_norm_adj(
+    edge_index: torch.Tensor, num_nodes: int, add_self_loops: bool = False
+):
+    ei = edge_index
+    if not add_self_loops:
+        ei, _ = remove_self_loops(ei)
+    ei_norm, ew_norm = gcn_norm(
+        ei, num_nodes=num_nodes, add_self_loops=add_self_loops, dtype=torch.float32
+    )
+    return torch.sparse_coo_tensor(ei_norm, ew_norm, (num_nodes, num_nodes)).coalesce()
+
+
+class H2GCNLite(nn.Module):
+    def __init__(
+        self, in_dim: int, hidden_dim: int, out_dim: int, dropout: float = 0.5
+    ):
+        super().__init__()
+        self.dropout = dropout
+        self.emb = nn.Linear(in_dim, hidden_dim)
+        self.classifier = nn.Linear(hidden_dim * 3, out_dim)
+
+    def forward(self, x: torch.Tensor, adj_noloop: torch.Tensor):
+        x = F.dropout(x, p=self.dropout, training=self.training)
+        h0 = F.relu(self.emb(x))
+        h1 = torch.sparse.mm(adj_noloop, h0)
+        h2 = torch.sparse.mm(adj_noloop, h1)
+        z = torch.cat([h0, h1, h2], dim=-1)
+        z = F.dropout(z, p=self.dropout, training=self.training)
+        return self.classifier(z)
 
 
 def inject_random_noise_edges(
@@ -20,7 +55,6 @@ def inject_random_noise_edges(
     noise_ratio: float,
     seed: int = 42,
 ) -> torch.Tensor:
-    """按原始无向边数量的比例注入随机噪声边（对称无向、无自环、不与现有边重复）。"""
     if noise_ratio <= 0.0 or num_nodes < 2:
         return edge_index
 
@@ -43,7 +77,6 @@ def inject_random_noise_edges(
     if target_new <= 0:
         return edge_index
 
-    # 估计采样批大小，避免稀疏图上循环过多
     added_pairs = []
     added_set = set()
     batch_size = max(target_new * 4 + 64, 4096)
@@ -104,7 +137,7 @@ def eval_h2gcn_on_noisy_graph(
             te_mask.to(device),
         )
 
-        model = H2GCN(in_dim, args.hidden, out_dim, dropout=args.dropout).to(device)
+        model = H2GCNLite(in_dim, args.hidden, out_dim, dropout=args.dropout).to(device)
         optimizer = torch.optim.Adam(
             model.parameters(), lr=args.lr, weight_decay=args.wd
         )
@@ -116,14 +149,14 @@ def eval_h2gcn_on_noisy_graph(
         for _ in range(args.epochs):
             model.train()
             optimizer.zero_grad()
-            out = model(x, ei, adj_noloop=adj_noloop)
+            out = model(x, adj_noloop=adj_noloop)
             loss = F.cross_entropy(out[tr_mask], y[tr_mask])
             loss.backward()
             optimizer.step()
 
             model.eval()
             with torch.no_grad():
-                logits = model(x, ei, adj_noloop=adj_noloop)
+                logits = model(x, adj_noloop=adj_noloop)
                 val_loss = F.cross_entropy(logits[va_mask], y[va_mask]).item()
                 val_score = eval_metric(logits, y, va_mask, is_binary)
                 if (val_score, -val_loss) > (best_val_score, -best_val_loss):
@@ -149,7 +182,6 @@ def eval_rpgnn_on_noisy_graph(
 
     x = data.x.to(device)
     y = data.y.to(device)
-    # 0% 噪声时直接复用原数据集缓存 key；>0% 噪声时附加噪声率标记，避免误用干净图缓存
     cache_ds_name = (
         dataset_name.lower()
         if noise_ratio <= 0.0
