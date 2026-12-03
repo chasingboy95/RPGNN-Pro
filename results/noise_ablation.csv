@@ -1,0 +1,7 @@
+dataset,noise_ratio,variant,mean,std,avg_train_s
+cora,0.4,NoPrune (K=0),85.4197,0.9104,7.86
+cora,0.4,"Random (K=4, S=1)",83.8139,1.5804,17.13
+cora,0.4,"Prob (K=4, S=5)",85.1642,0.9963,17.2
+amazon-ratings,0.4,NoPrune (K=0),42.8826,0.39,9.96
+amazon-ratings,0.4,"Random (K=4, S=1)",43.856,0.5038,29.03
+amazon-ratings,0.4,"Prob (K=4, S=5)",44.1075,0.5392,35.27
