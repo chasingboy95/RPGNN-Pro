@@ -4,7 +4,9 @@ import torch.nn.functional as F
 
 
 class MLPBaseline(nn.Module):
-    def __init__(self, in_dim: int, hidden_dim: int, out_dim: int, dropout: float = 0.6):
+    def __init__(
+        self, in_dim: int, hidden_dim: int, out_dim: int, dropout: float = 0.6
+    ):
         super().__init__()
         self.fc1 = nn.Linear(in_dim, hidden_dim)
         self.fc2 = nn.Linear(hidden_dim, out_dim)
@@ -25,7 +27,7 @@ class RPGNN(nn.Module):
         out_dim: int,
         num_scales: int,
         dropout: float = 0.6,
-        fusion: str = "tri_channel",  # "tri_channel" | "res_zero" | "signed_cat" | "concat"
+        fusion: str = "tri_channel",
     ):
         super().__init__()
         self.num_scales = num_scales
@@ -40,11 +42,9 @@ class RPGNN(nn.Module):
             self.classifier = nn.Linear(hidden_dim * 2, out_dim)
         elif fusion == "res_zero":
             self.scale_weights = nn.Parameter(torch.zeros(num_scales))
-            # Initialize the ego classifier in the same order as MLPBaseline.
             self.classifier = nn.Linear(hidden_dim, out_dim)
             self.struct_proj = nn.Linear(hidden_dim, hidden_dim, bias=False)
         elif fusion == "tri_channel":
-            # 通道 1: h_ego | 通道 2: 原图 RWR (k=0) | 通道 3: 剪枝尺度加权聚合 (k=1..K)
             n_pruned = max(1, num_scales - 1)
             self.scale_weights = nn.Parameter(torch.full((n_pruned,), 1.0 / n_pruned))
             self.classifier = nn.Linear(hidden_dim * 3, out_dim)
@@ -60,4 +60,24 @@ class RPGNN(nn.Module):
 
         if self.fusion == "concat":
             z = torch.cat([h_ego, *scale_reps], dim=-1)
-        elif self
+        elif self.fusion == "tri_channel":
+            h_bridge = scale_reps[0]
+            if self.num_scales > 1:
+                h_pruned = sum(
+                    self.scale_weights[k] * scale_reps[k + 1]
+                    for k in range(self.num_scales - 1)
+                )
+            else:
+                h_pruned = h_bridge
+            z = torch.cat([h_ego, h_bridge, h_pruned], dim=-1)
+        else:
+            h_struct = sum(
+                self.scale_weights[k] * scale_reps[k] for k in range(self.num_scales)
+            )
+            if self.fusion == "res_zero":
+                z = h_ego + self.struct_proj(h_struct)
+            else:
+                z = torch.cat([h_ego, h_struct], dim=-1)
+
+        z = F.dropout(z, p=self.dropout, training=self.training)
+        return self.classifier(z)
