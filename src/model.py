@@ -38,6 +38,11 @@ class RPGNN(nn.Module):
             )  # 输出维度回到 hidden_dim，减少小图过拟合
         elif fusion == "concat":
             self.classifier = nn.Linear(hidden_dim * (num_scales + 1), out_dim)
+        elif fusion == "tri_channel":
+            # 通道 1: h_ego | 通道 2: 原图 RWR (k=0) | 通道 3: 剪枝尺度加权聚合 (k=1..K)
+            n_pruned = max(1, num_scales - 1)
+            self.scale_weights = nn.Parameter(torch.full((n_pruned,), 1.0 / n_pruned))
+            self.classifier = nn.Linear(hidden_dim * 3, out_dim)
         else:
             raise ValueError(f"Unsupported fusion: {fusion}")
 
@@ -63,6 +68,16 @@ class RPGNN(nn.Module):
             scores = self.gate_vec(torch.tanh(self.gate_lin(H_stack)))
             weights = F.softmax(scores, dim=1)
             z = (weights * H_stack).sum(dim=1)
+        elif self.fusion == "tri_channel":
+            h_bridge = scale_reps[0]
+            if self.num_scales > 1:
+                h_pruned = sum(
+                    self.scale_weights[k] * scale_reps[k + 1]
+                    for k in range(self.num_scales - 1)
+                )
+            else:
+                h_pruned = h_bridge
+            z = torch.cat([h_ego, h_bridge, h_pruned], dim=-1)
         else:
             z = torch.cat([h_ego] + scale_reps, dim=-1)
 

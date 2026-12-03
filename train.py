@@ -5,7 +5,6 @@ warnings.filterwarnings(
     message=r".*torch\.jit\.script.*is deprecated.*",
     category=FutureWarning,
 )
-
 import argparse
 import time
 
@@ -14,9 +13,14 @@ import torch
 import torch.nn.functional as F
 from tqdm import tqdm
 
-from src.data import get_splits, get_dataset
+from src.data import get_dataset, get_splits
 from src.model import RPGNN
-from src.pruning_rwr import build_multiscale_rwr_operators, get_warmup_features
+from src.pruning_rwr import (
+    build_multiscale_rwr_operators,
+    get_or_build_operators,
+    get_warmup_features,
+    strip_diagonal_and_rownorm,
+)
 
 
 def parse_args():
@@ -50,6 +54,11 @@ def parse_args():
     )
     parser.add_argument(
         "--no_k0", action="store_true", help="Ablation: remove k=0 original graph"
+    )
+    parser.add_argument(
+        "--zero_diag",
+        action="store_true",
+        help="Strip diagonal self-weight from RWR operators",
     )
     return parser.parse_args()
 
@@ -105,6 +114,8 @@ def main():
             device=device,
             show_progress=True,
         )
+        if args.zero_diag:
+            operators = [strip_diagonal_and_rownorm(op) for op in operators]
         if args.no_k0 and len(operators) > 1:
             operators = operators[1:]
         pre_time = time.time() - t0

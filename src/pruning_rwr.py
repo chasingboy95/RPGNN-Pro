@@ -296,3 +296,33 @@ def build_multiscale_rwr_operators(
         operators.append(avg_Sk)
 
     return operators
+
+
+def strip_diagonal_and_rownorm(
+    sp_mat: torch.Tensor, eps: float = 1e-12
+) -> torch.Tensor:
+    """去除稀疏 RWR 矩阵的对角线自权，并对非对角邻居权重重新做行归一化。"""
+    sp_mat = sp_mat.coalesce()
+    idx = sp_mat.indices()
+    val = sp_mat.values()
+    num_nodes = sp_mat.size(0)
+
+    mask = idx[0] != idx[1]
+    off_idx = idx[:, mask]
+    off_val = val[mask]
+
+    if off_val.numel() == 0:
+        return torch.sparse_coo_tensor(
+            torch.empty((2, 0), dtype=torch.long, device=sp_mat.device),
+            torch.empty((0,), dtype=val.dtype, device=sp_mat.device),
+            (num_nodes, num_nodes),
+            device=sp_mat.device,
+        ).coalesce()
+
+    row_sum = torch.zeros(num_nodes, dtype=off_val.dtype, device=sp_mat.device)
+    row_sum.index_add_(0, off_idx[0], off_val)
+    norm_val = off_val / row_sum[off_idx[0]].clamp(min=eps)
+
+    return torch.sparse_coo_tensor(
+        off_idx, norm_val, (num_nodes, num_nodes), device=sp_mat.device
+    ).coalesce()
