@@ -16,7 +16,7 @@ from src.pruning_rwr import (
 
 torch.sparse.check_sparse_tensor_invariants.disable()
 
-_V2_CACHE_VERSION = 1
+_V2_CACHE_VERSION = 2
 
 
 def _extract_topm_sparse_zero_diag(
@@ -145,7 +145,7 @@ def compute_soft_purified_rwr_topm(
     h_sim: torch.Tensor,
     num_nodes: int,
     alpha: float = 0.5,
-    temp: float = 0.5,
+    temp: float = 0.2,
     num_iters: int = 10,
     top_m: int = 32,
     chunk_size: int = 1024,
@@ -155,8 +155,8 @@ def compute_soft_purified_rwr_topm(
 ):
     """
     解析连续软净化 RWR：
-    基于 Warmup 相似度构造连续边权 w_uv = sigmoid((s_uv - mu) / (sigma * temp))，
-    仅需 1 次确定性 RWR，无需硬删边与蒙特卡洛采样。
+    基于 Warmup 相似度构造无放大中心化边权 w_uv = sigmoid((s_uv - mu) / temp)，
+    仅需 1 次确定性 RWR；当特征无区分度时自动平滑退化为均匀转移矩阵。
     """
     ei, _ = remove_self_loops(edge_index.to(device))
     if ei.size(1) == 0:
@@ -170,8 +170,7 @@ def compute_soft_purified_rwr_topm(
     if soft_mode == "soft":
         sim = compute_edge_cosine(ei, h_sim.to(device))
         mu = sim.mean()
-        sigma = sim.std().clamp(min=1e-6)
-        w = torch.sigmoid((sim - mu) / (sigma * temp))
+        w = torch.sigmoid((sim - mu) / max(temp, 1e-6))
     elif soft_mode == "random":
         w = torch.rand(ei.size(1), device=device)
     else:
@@ -225,7 +224,7 @@ def get_or_build_v2_operators(
     tr_mask: torch.Tensor,
     num_nodes: int,
     alpha: float = 0.5,
-    temp: float = 0.5,
+    temp: float = 0.2,
     top_m: int = 32,
     soft_mode: str = "soft",
     cache_dir: str = "./cache_v2",
@@ -330,9 +329,11 @@ def get_or_build_v2_operators(
                 {
                     "pur": pi_pur.cpu(),
                     "cpu_rng": torch.get_rng_state(),
-                    "cuda_rng": torch.cuda.get_rng_state(device)
-                    if device.type == "cuda"
-                    else None,
+                    "cuda_rng": (
+                        torch.cuda.get_rng_state(device)
+                        if device.type == "cuda"
+                        else None
+                    ),
                 },
             )
 
