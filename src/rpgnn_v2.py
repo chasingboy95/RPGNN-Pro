@@ -19,19 +19,21 @@ torch.sparse.check_sparse_tensor_invariants.disable()
 _V2_CACHE_VERSION = 2
 
 
-def _extract_topm_sparse_zero_diag(
+def _extract_topm_sparse(
     R: torch.Tensor,
     start: int,
     end: int,
     m: int,
+    zero_diag: bool = True,
     eps: float = 1e-12,
 ):
-    """在 Top-M 截断前清零对角线，再对非零邻居做列(目标节点)归一化。"""
+    """提取每个目标节点的 Top-M 稀疏邻域权重；zero_diag=True 时在截断前清零对角线。"""
     bs = end - start
     device = R.device
-    idx_n = torch.arange(start, end, device=device)
-    idx_b = torch.arange(bs, device=device)
-    R[idx_n, idx_b] = 0.0
+    if zero_diag:
+        idx_n = torch.arange(start, end, device=device)
+        idx_b = torch.arange(bs, device=device)
+        R[idx_n, idx_b] = 0.0
 
     top_v, top_i = torch.topk(R, k=m, dim=0)  # [m, bs]
     col_sum = top_v.sum(dim=0, keepdim=True)
@@ -55,13 +57,14 @@ def compute_parity_rwr_topm(
     alpha: float = 0.5,
     num_iters: int = 10,
     top_m: int = 32,
+    zero_diag: bool = True,
     chunk_size: int = 1024,
     device: str = "cpu",
     show_progress: bool = False,
 ):
     """
-    无自环奇偶解耦零对角线 RWR：
-    单次幂迭代同步输出 (Pi_odd, Pi_even, Pi_all)，避免奇偶跳信号相消。
+    无自环奇偶解耦 RWR：
+    单次幂迭代同步输出 (Pi_odd, Pi_even, Pi_all)，避免异配图奇偶跳信号相消。
     """
     ei, _ = remove_self_loops(edge_index.to(device))
     if ei.size(1) == 0:
@@ -111,17 +114,17 @@ def compute_parity_rwr_topm(
 
         R_all = R_odd + R_even
 
-        r, c, v = _extract_topm_sparse_zero_diag(R_odd, start, end, m)
+        r, c, v = _extract_topm_sparse(R_odd, start, end, m, zero_diag=zero_diag)
         odd_r.append(r)
         odd_c.append(c)
         odd_v.append(v)
 
-        r, c, v = _extract_topm_sparse_zero_diag(R_even, start, end, m)
+        r, c, v = _extract_topm_sparse(R_even, start, end, m, zero_diag=zero_diag)
         even_r.append(r)
         even_c.append(c)
         even_v.append(v)
 
-        r, c, v = _extract_topm_sparse_zero_diag(R_all, start, end, m)
+        r, c, v = _extract_topm_sparse(R_all, start, end, m, zero_diag=zero_diag)
         all_r.append(r)
         all_c.append(c)
         all_v.append(v)
@@ -148,6 +151,7 @@ def compute_soft_purified_rwr_topm(
     temp: float = 0.2,
     num_iters: int = 10,
     top_m: int = 32,
+    zero_diag: bool = True,
     chunk_size: int = 1024,
     soft_mode: str = "soft",  # "soft" | "random"
     device: str = "cpu",
@@ -204,7 +208,7 @@ def compute_soft_purified_rwr_topm(
         for _ in range(num_iters):
             R = (1.0 - alpha) * torch.sparse.mm(P_soft, R) + alpha * E_chunk
 
-        r, c, v = _extract_topm_sparse_zero_diag(R, start, end, m)
+        r, c, v = _extract_topm_sparse(R, start, end, m, zero_diag=zero_diag)
         pur_r.append(r)
         pur_c.append(c)
         pur_v.append(v)
@@ -226,6 +230,7 @@ def get_or_build_v2_operators(
     alpha: float = 0.5,
     temp: float = 0.2,
     top_m: int = 32,
+    zero_diag: bool = True,
     soft_mode: str = "soft",
     cache_dir: str = "./cache_v2",
     use_cache: bool = True,
@@ -235,28 +240,31 @@ def get_or_build_v2_operators(
     """返回字典 {'odd': Pi_odd, 'even': Pi_even, 'all': Pi_all, 'pur': Pi_pur}。"""
     device = torch.device(device)
     cache_root = Path(cache_dir)
+    zd_suffix = "" if zero_diag else "_keepdiag"
 
     parity_ops = None
+    parity_key = None
     if use_cache:
         backend = (
             (device.type, torch.version.cuda, torch.cuda.get_device_name(device))
             if device.type == "cuda"
             else device.type
         )
-        parity_key = _cache_key(
-            (
-                _V2_CACHE_VERSION,
-                "parity",
-                torch.__version__,
-                backend,
-                num_nodes,
-                alpha,
-                top_m,
-            ),
-            edge_index,
+        key_tuple = (
+            _V2_CACHE_VERSION,
+            "parity",
+            torch.__version__,
+            backend,
+            num_nodes,
+            alpha,
+            top_m,
         )
+        if not zero_diag:
+            key_tuple = (*key_tuple, "keepdiag")
+        parity_key = _cache_key(key_tuple, edge_index)
         parity_path = (
-            cache_root / f"{dataset_name}_parity_a{alpha}_m{top_m}_{parity_key}.pt"
+            cache_root
+            / f"{dataset_name}_parity_a{alpha}_m{top_m}{zd_suffix}_{parity_key}.pt"
         )
         parity_ops = _load_cache(parity_path)
 
@@ -266,6 +274,7 @@ def get_or_build_v2_operators(
             num_nodes,
             alpha=alpha,
             top_m=top_m,
+            zero_diag=zero_diag,
             device=device,
             show_progress=show_progress and num_nodes > 4096,
         )
@@ -299,7 +308,8 @@ def get_or_build_v2_operators(
             *rng_states,
         )
         pur_path = (
-            cache_root / f"{dataset_name}_sp{split_id}_t{temp}_{soft_mode}_{pur_key}.pt"
+            cache_root
+            / f"{dataset_name}_sp{split_id}_t{temp}_{soft_mode}{zd_suffix}_{pur_key}.pt"
         )
         cached = _load_cache(pur_path)
         if cached is not None:
@@ -319,6 +329,7 @@ def get_or_build_v2_operators(
             alpha=alpha,
             temp=temp,
             top_m=top_m,
+            zero_diag=zero_diag,
             soft_mode=soft_mode,
             device=device,
             show_progress=show_progress and num_nodes > 4096,
@@ -341,6 +352,8 @@ def get_or_build_v2_operators(
 
 
 class RPGNNv2(nn.Module):
+    """正式定型版 RPGNN v2：四通道正交拼接 + 通道独立 LayerNorm。"""
+
     def __init__(
         self,
         in_dim: int,
@@ -348,12 +361,10 @@ class RPGNNv2(nn.Module):
         out_dim: int,
         num_ops: int,
         dropout: float = 0.5,
-        use_gate: bool = True,
         use_layernorm: bool = True,
     ):
         super().__init__()
         self.dropout = dropout
-        self.use_gate = use_gate
         self.use_layernorm = use_layernorm
         self.num_channels = 1 + num_ops
 
@@ -362,11 +373,6 @@ class RPGNNv2(nn.Module):
             self.norms = nn.ModuleList(
                 [nn.LayerNorm(hidden_dim) for _ in range(self.num_channels)]
             )
-        if use_gate:
-            self.gate = nn.Linear(hidden_dim * self.num_channels, self.num_channels)
-            nn.init.zeros_(self.gate.weight)
-            nn.init.zeros_(self.gate.bias)
-
         self.classifier = nn.Linear(hidden_dim * self.num_channels, out_dim)
 
     def forward(self, x: torch.Tensor, operators: list):
@@ -377,12 +383,7 @@ class RPGNNv2(nn.Module):
         if self.use_layernorm:
             channels = [norm(c) for norm, c in zip(self.norms, channels)]
 
-        z_cat = torch.cat(channels, dim=-1)
-        if self.use_gate:
-            g = float(self.num_channels) * F.softmax(self.gate(z_cat), dim=-1)
-            z = torch.cat([g[:, i : i + 1] * c for i, c in enumerate(channels)], dim=-1)
-        else:
-            z = z_cat
-
-        z = F.dropout(z, p=self.dropout, training=self.training)
+        z = F.dropout(
+            torch.cat(channels, dim=-1), p=self.dropout, training=self.training
+        )
         return self.classifier(z)
