@@ -339,7 +339,7 @@ class GloGNNNet(nn.Module):
         # Global affinity context via normalized feature subspace projection
         q = F.normalize(self.fc_sim(x0), p=2, dim=-1)
         k = F.normalize(self.fc_sim(h_loc), p=2, dim=-1)
-        global_ctx = q * (k.t() @ h_loc) / max(x0.size(0), 1)
+        global_ctx = (q @ (k.t() @ h_loc)) / max(x0.size(0), 1)
         z = (1.0 - self.alpha) * h_loc + self.alpha * (
             self.beta * x0 + self.gamma * global_ctx
         )
