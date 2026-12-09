@@ -1,3 +1,4 @@
+import csv
 import os
 
 import matplotlib
@@ -32,51 +33,85 @@ def configure_style():
     )
 
 
-def plot_pareto_efficiency(out_dir="figures"):
+def _load_efficiency_mem(csv_path="results/efficiency_10models.csv"):
+    """Load peak GPU memory (MB) keyed by (dataset, model) from efficiency CSV."""
+    mem_map = {}
+    with open(csv_path, "r", newline="") as f:
+        for row in csv.DictReader(f):
+            mem_map[(row["dataset"].strip(), row["model"].strip())] = float(
+                row["peak_mem_mb"]
+            )
+    return mem_map
+
+
+def _compute_pareto_frontier(xy_points):
+    """Return non-dominated points for minimizing x (memory) and maximizing y (accuracy)."""
+    frontier = []
+    best_y = -float("inf")
+    for x, y in sorted(xy_points, key=lambda p: (p[0], -p[1])):
+        if y > best_y:
+            frontier.append((x, y))
+            best_y = y
+    return frontier
+
+
+def plot_pareto_efficiency(
+    out_dir="figures", efficiency_csv="results/efficiency_10models.csv"
+):
     """Figure 1: Accuracy vs. Peak GPU Memory Pareto scatter on large modern heterophilic graphs."""
     os.makedirs(out_dir, exist_ok=True)
+    mem_map = _load_efficiency_mem(efficiency_csv)
 
     panels = [
         {
+            "dataset": "roman-empire",
             "title": "(a) Roman-Empire (22.7k nodes)",
             "h2gcn_acc": 78.27,
             "h2gcn_offset": -0.45,
             "h2gcn_va": "top",
-            "ylim": (58.0, 84.8),
-            "xlim": (120, 940),
-            "better_xy": (145, 83.6),
-            "better_txt": (225, 81.9),
+            "ylim": (58.0, 85.2),
+            "xlim": (120, 950),
+            "better_xy": (145, 83.9),
+            "better_txt": (225, 82.2),
             "points": [
-                # (name, mem_mb, acc, color, marker, size, (dx, dy), ha)
-                ("ParityGNN (Ours)", 331.4, 80.11, "#C0392B", "*", 220, (36, 1.3), "left"),
-                ("ACM-GCN", 220.0, 78.25, "#1F618D", "o", 75, (12, -2.2), "left"),
-                ("FSGNN", 818.5, 70.80, "#2E86C1", "s", 70, (-16, 1.5), "right"),
-                ("GloGNN", 297.5, 61.85, "#7F8C8D", "^", 75, (18, 0.2), "left"),
+                # (csv_model, display_name, acc, color, marker, size, (dx, dy), ha)
+                ("ParityGNN", "ParityGNN (Ours)", 80.11, "#C0392B", "*", 220, (24, 1.9), "left"),
+                ("ACM-GCN", "ACM-GCN", 78.25, "#1F618D", "o", 75, (14, -2.3), "left"),
+                ("FSGNN", "FSGNN", 70.80, "#2E86C1", "s", 70, (-16, 1.5), "right"),
+                ("GloGNN", "GloGNN", 61.85, "#7F8C8D", "^", 75, (18, 0.2), "left"),
             ],
-            "pareto_xy": [(220.0, 78.25), (331.4, 80.11)],
         },
         {
+            "dataset": "amazon-ratings",
             "title": "(b) Amazon-Ratings (24.5k nodes)",
             "h2gcn_acc": 44.10,
             "h2gcn_offset": 0.14,
             "h2gcn_va": "bottom",
-            "ylim": (43.0, 52.3),
-            "xlim": (120, 960),
-            "better_xy": (145, 51.8),
-            "better_txt": (225, 51.1),
+            "ylim": (43.0, 52.6),
+            "xlim": (120, 990),
+            "better_xy": (145, 52.0),
+            "better_txt": (225, 51.3),
             "points": [
-                ("ParityGNN (Ours)", 341.2, 50.18, "#C0392B", "*", 220, (36, 0.55), "left"),
-                ("GloGNN", 302.1, 49.38, "#7F8C8D", "^", 75, (22, -0.55), "left"),
-                ("FSGNN", 863.1, 47.54, "#2E86C1", "s", 70, (-16, 0.55), "right"),
-                ("ACM-GCN", 238.0, 44.81, "#1F618D", "o", 75, (20, 0.35), "left"),
+                ("ParityGNN", "ParityGNN (Ours)", 50.18, "#C0392B", "*", 220, (-22, 0.95), "right"),
+                ("GloGNN", "GloGNN", 49.38, "#7F8C8D", "^", 75, (20, -0.65), "left"),
+                ("FSGNN", "FSGNN", 47.54, "#2E86C1", "s", 70, (-18, 0.45), "right"),
+                ("ACM-GCN", "ACM-GCN", 44.81, "#1F618D", "o", 75, (20, 0.45), "left"),
             ],
-            "pareto_xy": [(238.0, 44.81), (302.1, 49.38), (341.2, 50.18)],
         },
     ]
 
     fig, axes = plt.subplots(1, 2, figsize=(7.4, 3.05), dpi=300)
 
     for ax, cfg in zip(axes, panels):
+        ds = cfg["dataset"]
+        resolved_points = [
+            (name, mem_map[(ds, csv_model)], acc, color, marker, size, offset, ha)
+            for csv_model, name, acc, color, marker, size, offset, ha in cfg["points"]
+        ]
+        pareto_xy = _compute_pareto_frontier(
+            [(mem, acc) for _, mem, acc, *_ in resolved_points]
+        )
+
         ax.grid(True, linestyle="--", zorder=0)
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
@@ -113,7 +148,7 @@ def plot_pareto_efficiency(out_dir="figures"):
         )
 
         # Pareto frontier curve
-        px, py = zip(*cfg["pareto_xy"])
+        px, py = zip(*pareto_xy)
         ax.plot(
             px,
             py,
@@ -125,7 +160,7 @@ def plot_pareto_efficiency(out_dir="figures"):
         )
 
         # Scatter points & clean non-overlapping labels
-        for name, mem, acc, color, marker, size, (dx, dy), ha in cfg["points"]:
+        for name, mem, acc, color, marker, size, (dx, dy), ha in resolved_points:
             is_ours = "ParityGNN" in name
             edge = "#7B241C" if is_ours else "white"
             lw = 0.8 if is_ours else 0.6
@@ -354,7 +389,7 @@ def plot_ablation_gains(out_dir="figures"):
 
 if __name__ == "__main__":
     configure_style()
-    plot_pareto_efficiency("figures")
+    plot_pareto_efficiency("figures", "results/efficiency_10models.csv")
     plot_ablation_gains("figures")
     print(
         "Saved figures/fig1_pareto_efficiency.pdf and figures/fig2_ablation_gains.pdf"
