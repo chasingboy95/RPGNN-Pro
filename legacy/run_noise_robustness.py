@@ -12,8 +12,8 @@ from torch_geometric.nn.conv.gcn_conv import gcn_norm
 from torch_geometric.utils import remove_self_loops
 
 from src.data import get_dataset, get_splits
-from src.model import ParityGNN
-from src.pruning_rwr import get_or_build_operators, strip_diagonal_and_rownorm
+from legacy.model_v1 import ParityGNN
+from legacy.pruning_rwr import get_or_build_operators, strip_diagonal_and_rownorm
 
 BINARY_DATASETS = {"minesweeper", "tolokers"}
 

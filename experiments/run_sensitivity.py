@@ -1,6 +1,14 @@
+"""Hyperparameter sensitivity sweep (alpha, tau, M) and Figure 3 plotting."""
+
 import argparse
 import csv
 import os
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 import matplotlib
 
@@ -8,19 +16,12 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
-import torch.nn.functional as F
 
+from src.config import get_hparams
 from src.data import get_dataset, get_splits
-from src.paritygnn_v2 import ParityGNNv2, get_or_build_v2_operators
-
-DEFAULTS = {
-    "roman-empire": dict(
-        alpha=0.5, temp=0.2, top_m=32, hidden=128, dropout=0.3, lr=0.005, wd=5e-4
-    ),
-    "cora": dict(
-        alpha=0.15, temp=0.2, top_m=32, hidden=64, dropout=0.6, lr=0.01, wd=5e-4
-    ),
-}
+from src.engine import set_seed, train_and_eval
+from src.model import ParityGNN
+from src.operators import get_or_build_operators
 
 SWEEP_GRID = {
     "alpha": [0.1, 0.3, 0.5, 0.7],
@@ -41,15 +42,15 @@ def eval_config(
     device: str,
 ):
     ds = dataset.lower()
-    hp = DEFAULTS[ds]
+    hp = get_hparams(ds)
     data, in_dim, out_dim = get_dataset(ds)
     splits = get_splits(data, num_splits=num_splits, seed=seed)
     x, y = data.x.to(device), data.y.to(device)
 
     scores = []
     for split_id, (tr_mask, va_mask, te_mask) in enumerate(splits):
-        torch.manual_seed(seed + split_id)
-        op_dict = get_or_build_v2_operators(
+        set_seed(seed + split_id)
+        op_dict = get_or_build_operators(
             dataset_name=ds,
             split_id=split_id,
             edge_index=data.edge_index,
@@ -70,7 +71,7 @@ def eval_config(
         ops = [op_dict["odd"], op_dict["even"], op_dict["pur"]]
         tr_m, va_m, te_m = tr_mask.to(device), va_mask.to(device), te_mask.to(device)
 
-        model = ParityGNNv2(
+        model = ParityGNN(
             in_dim,
             hp["hidden"],
             out_dim,
@@ -78,34 +79,24 @@ def eval_config(
             dropout=hp["dropout"],
             use_layernorm=True,
         ).to(device)
-        opt = torch.optim.Adam(model.parameters(), lr=hp["lr"], weight_decay=hp["wd"])
-
-        best_val, best_loss, best_logits = -1.0, float("inf"), None
-        for _ in range(epochs):
-            model.train()
-            opt.zero_grad()
-            out = model(x, ops)
-            loss = F.cross_entropy(out[tr_m], y[tr_m])
-            loss.backward()
-            opt.step()
-
-            model.eval()
-            with torch.no_grad():
-                logits = model(x, ops)
-                v_loss = F.cross_entropy(logits[va_m], y[va_m]).item()
-                v_acc = (logits[va_m].argmax(dim=-1) == y[va_m]).float().mean().item()
-                if (v_acc, -v_loss) > (best_val, -best_loss):
-                    best_val, best_loss, best_logits = v_acc, v_loss, logits
-
-        te_acc = (
-            best_logits[te_m].argmax(dim=-1) == y[te_m]
-        ).float().mean().item() * 100.0
+        te_acc, _ = train_and_eval(
+            model,
+            lambda: model(x, ops),
+            y,
+            tr_m,
+            va_m,
+            te_m,
+            lr=hp["lr"],
+            wd=hp["wd"],
+            epochs=epochs,
+            is_binary=False,
+        )
         scores.append(te_acc)
 
     return round(float(np.mean(scores)), 4), round(float(np.std(scores)), 4)
 
 
-def plot_sensitivity(rows, out_path="figures/fig3_sensitivity.pdf"):
+def plot_sensitivity(rows, out_path: str = "figures/fig3_sensitivity.pdf"):
     os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
     plt.rcParams.update(
         {
@@ -140,14 +131,13 @@ def plot_sensitivity(rows, out_path="figures/fig3_sensitivity.pdf"):
         ax_r = ax.twinx()
         ax_r.spines["top"].set_visible(False)
 
-        lines = []
         for ds, (label, color, marker) in ds_styles.items():
             sub = [r for r in rows if r["dataset"] == ds and r["param"] == param]
             xs = [str(r["value"]) for r in sub]
             ys = [r["mean"] for r in sub]
             es = [r["std"] for r in sub]
             target_ax = ax if ds == "roman-empire" else ax_r
-            ln = target_ax.errorbar(
+            target_ax.errorbar(
                 xs,
                 ys,
                 yerr=es,
@@ -158,7 +148,6 @@ def plot_sensitivity(rows, out_path="figures/fig3_sensitivity.pdf"):
                 markersize=5.5,
                 label=label,
             )
-            lines.append(ln)
             target_ax.tick_params(axis="y", colors=color, labelsize=8.2)
 
         ax.set_title(title, pad=6)
@@ -168,13 +157,6 @@ def plot_sensitivity(rows, out_path="figures/fig3_sensitivity.pdf"):
         if param == "top_m":
             ax_r.set_ylabel("Cora Acc (%)", color="#1F618D")
 
-    handles1, labels1 = axes[0].get_legend_handles_labels()
-    handles2, labels2 = (
-        axes[0].right_ax.get_legend_handles_labels()
-        if hasattr(axes[0], "right_ax")
-        else ([], [])
-    )
-    # Collect legend cleanly from both datasets
     custom_handles = [
         plt.Line2D(
             [0],
@@ -209,12 +191,13 @@ def plot_sensitivity(rows, out_path="figures/fig3_sensitivity.pdf"):
 
 
 def main():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--epochs", type=int, default=300)
     parser.add_argument("--num_splits", type=int, default=10)
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--cache_dir", type=str, default="./cache_v2")
+    parser.add_argument("--cache_dir", type=str, default="./cache")
     parser.add_argument("--save_csv", type=str, default="results/sensitivity.csv")
+    parser.add_argument("--out_fig", type=str, default="figures/fig3_sensitivity.pdf")
     args = parser.parse_args()
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -222,7 +205,7 @@ def main():
     rows = []
 
     for ds in ["roman-empire", "cora"]:
-        base = DEFAULTS[ds]
+        base = get_hparams(ds)
         print(f"\n========== SENSITIVITY: {ds.upper()} ==========")
         for param, values in SWEEP_GRID.items():
             for val in values:
@@ -257,7 +240,7 @@ def main():
         writer.writeheader()
         writer.writerows(rows)
 
-    plot_sensitivity(rows, "figures/fig3_sensitivity.pdf")
+    plot_sensitivity(rows, args.out_fig)
 
 
 if __name__ == "__main__":

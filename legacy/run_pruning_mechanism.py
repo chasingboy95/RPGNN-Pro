@@ -18,10 +18,10 @@ from pathlib import Path
 import torch
 from torch_geometric.utils import to_undirected
 
-from run_noise_robustness import inject_random_noise_edges
-from run_paired_ablation import DATASETS, rwr, train_variant, zero_operator
+from legacy.run_noise_robustness import inject_random_noise_edges
+from legacy.run_paired_ablation import DATASETS, rwr, train_variant, zero_operator
 from src.data import get_dataset, get_splits
-from src.pruning_rwr import (
+from legacy.pruning_rwr import (
     compute_edge_cosine,
     get_warmup_features,
     prune_edges_one_step,

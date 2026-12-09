@@ -7,8 +7,9 @@ __pycache__/
 .venv/
 venv/
 
-# Checkpoints, logs, and temporary files
+# Checkpoints, caches, logs, and temporary files
 cache/
+cache_*/
 logs/
 results/
 tmp/
@@ -16,3 +17,5 @@ tmp/
 
 # OS / Editor
 .DS_Store
+.idea/
+.vscode/

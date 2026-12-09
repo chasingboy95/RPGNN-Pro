@@ -8,10 +8,10 @@ import torch
 import torch.nn.functional as F
 from sklearn.metrics import roc_auc_score
 
-from run_noise_robustness import BINARY_DATASETS, inject_random_noise_edges
+from legacy.run_noise_robustness import BINARY_DATASETS, inject_random_noise_edges
 from src.data import get_dataset, get_splits
-from src.model import ParityGNN
-from src.pruning_rwr import get_or_build_operators, strip_diagonal_and_rownorm
+from legacy.model_v1 import ParityGNN
+from legacy.pruning_rwr import get_or_build_operators, strip_diagonal_and_rownorm
 
 
 @torch.no_grad()

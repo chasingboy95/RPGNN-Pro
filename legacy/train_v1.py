@@ -16,8 +16,8 @@ from sklearn.metrics import roc_auc_score
 from tqdm import tqdm
 
 from src.data import get_dataset, get_splits
-from src.model import ParityGNN, MLPBaseline
-from src.pruning_rwr import get_or_build_operators, strip_diagonal_and_rownorm
+from legacy.model_v1 import ParityGNN, MLPBaseline
+from legacy.pruning_rwr import get_or_build_operators, strip_diagonal_and_rownorm
 
 
 def parse_args():

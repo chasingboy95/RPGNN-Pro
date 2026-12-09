@@ -10,16 +10,16 @@ import torch
 from torch.nn import functional as F
 from torch_geometric.utils import to_undirected
 
-from run_noise_robustness import inject_random_noise_edges
+from legacy.run_noise_robustness import inject_random_noise_edges
 from src.data import get_dataset, get_splits
-from src.model import ParityGNN
-from src.pruning_rwr import (
+from legacy.model_v1 import ParityGNN
+from legacy.pruning_rwr import (
     compute_sparse_rwr_topm,
     get_warmup_features,
     prune_edges_one_step,
     strip_diagonal_and_rownorm,
 )
-from train import eval_metric
+from legacy.train_v1 import eval_metric
 
 
 DATASETS = ("cora", "amazon-ratings")

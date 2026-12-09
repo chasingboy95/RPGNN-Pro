@@ -1,3 +1,5 @@
+"""Parity-decoupled RWR and continuous soft-purified RWR sparse operators."""
+
 from pathlib import Path
 
 import torch
@@ -6,17 +8,75 @@ import torch.nn.functional as F
 from torch_geometric.utils import degree, remove_self_loops
 from tqdm import tqdm
 
-from src.pruning_rwr import (
-    _cache_key,
-    _load_cache,
-    _save_cache,
-    compute_edge_cosine,
-    get_warmup_features,
-)
+from src.graph_ops import cache_key, load_cache, save_cache
 
 torch.sparse.check_sparse_tensor_invariants.disable()
 
 _V2_CACHE_VERSION = 2
+
+
+class WarmupMLP(nn.Module):
+    """Lightweight 2-layer feature MLP for warmup node embeddings (no input dropout)."""
+
+    def __init__(
+        self, in_dim: int, hidden_dim: int, out_dim: int, dropout: float = 0.5
+    ):
+        super().__init__()
+        self.fc1 = nn.Linear(in_dim, hidden_dim)
+        self.fc2 = nn.Linear(hidden_dim, out_dim)
+        self.dropout = dropout
+
+    def forward(self, x: torch.Tensor):
+        h = F.relu(self.fc1(x))
+        h_drop = F.dropout(h, p=self.dropout, training=self.training)
+        return self.fc2(h_drop), h
+
+
+def get_warmup_features(
+    x: torch.Tensor,
+    y: torch.Tensor,
+    train_mask: torch.Tensor,
+    hidden_dim: int = 64,
+    epochs: int = 100,
+    lr: float = 0.01,
+    wd: float = 5e-4,
+    device="cpu",
+    show_progress: bool = False,
+) -> torch.Tensor:
+    """Train WarmupMLP on training nodes and return detached hidden representations."""
+    num_classes = int(y.max().item()) + 1
+    model = WarmupMLP(x.size(1), hidden_dim, num_classes).to(device)
+    optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=wd)
+
+    x_dev, y_dev = x.to(device), y.to(device)
+    tr_mask = train_mask.to(device)
+
+    epoch_iter = (
+        tqdm(range(epochs), desc="MLP Warmup", leave=False)
+        if show_progress
+        else range(epochs)
+    )
+    model.train()
+    for _ in epoch_iter:
+        optimizer.zero_grad()
+        logits, _ = model(x_dev)
+        loss = F.cross_entropy(logits[tr_mask], y_dev[tr_mask])
+        loss.backward()
+        optimizer.step()
+
+    model.eval()
+    with torch.no_grad():
+        _, h = model(x_dev)
+    return h.detach()
+
+
+def compute_edge_cosine(
+    edge_index: torch.Tensor, h: torch.Tensor, eps: float = 1e-8
+) -> torch.Tensor:
+    """Compute per-edge cosine similarity between endpoint representations."""
+    src, dst = edge_index[0], edge_index[1]
+    h_norm = F.normalize(h, p=2, dim=-1, eps=eps)
+    return (h_norm[src] * h_norm[dst]).sum(dim=-1)
 
 
 def _extract_topm_sparse(
@@ -27,7 +87,7 @@ def _extract_topm_sparse(
     zero_diag: bool = True,
     eps: float = 1e-12,
 ):
-    """提取每个目标节点的 Top-M 稀疏邻域权重；zero_diag=True 时在截断前清零对角线。"""
+    """Pre-truncation ZeroDiag -> Top-M -> RowNorm extraction for a node chunk."""
     bs = end - start
     device = R.device
     if zero_diag:
@@ -59,13 +119,10 @@ def compute_parity_rwr_topm(
     top_m: int = 32,
     zero_diag: bool = True,
     chunk_size: int = 1024,
-    device: str = "cpu",
+    device="cpu",
     show_progress: bool = False,
 ):
-    """
-    无自环奇偶解耦 RWR：
-    单次幂迭代同步输出 (Pi_odd, Pi_even, Pi_all)，避免异配图奇偶跳信号相消。
-    """
+    """Self-loop-free parity-decoupled RWR returning (Pi_odd, Pi_even, Pi_all)."""
     ei, _ = remove_self_loops(edge_index.to(device))
     if ei.size(1) == 0:
         empty = torch.sparse_coo_tensor(
@@ -154,14 +211,10 @@ def compute_soft_purified_rwr_topm(
     zero_diag: bool = True,
     chunk_size: int = 1024,
     soft_mode: str = "soft",  # "soft" | "random"
-    device: str = "cpu",
+    device="cpu",
     show_progress: bool = False,
-):
-    """
-    解析连续软净化 RWR：
-    基于 Warmup 相似度构造无放大中心化边权 w_uv = sigmoid((s_uv - mu) / temp)，
-    仅需 1 次确定性 RWR；当特征无区分度时自动平滑退化为均匀转移矩阵。
-    """
+) -> torch.Tensor:
+    """Continuous soft-purified RWR with centered sigmoid weights w_uv = sigmoid((s_uv - mu) / temp)."""
     ei, _ = remove_self_loops(edge_index.to(device))
     if ei.size(1) == 0:
         return torch.sparse_coo_tensor(
@@ -219,7 +272,7 @@ def compute_soft_purified_rwr_topm(
     ).coalesce()
 
 
-def get_or_build_v2_operators(
+def get_or_build_operators(
     dataset_name: str,
     split_id: int,
     edge_index: torch.Tensor,
@@ -232,12 +285,12 @@ def get_or_build_v2_operators(
     top_m: int = 32,
     zero_diag: bool = True,
     soft_mode: str = "soft",
-    cache_dir: str = "./cache_v2",
+    cache_dir: str = "./cache",
     use_cache: bool = True,
-    device: str = "cpu",
+    device="cpu",
     show_progress: bool = False,
-):
-    """返回字典 {'odd': Pi_odd, 'even': Pi_even, 'all': Pi_all, 'pur': Pi_pur}。"""
+) -> dict:
+    """Return {'odd': Pi_odd, 'even': Pi_even, 'all': Pi_all, 'pur': Pi_pur} with optional disk cache."""
     device = torch.device(device)
     cache_root = Path(cache_dir)
     zd_suffix = "" if zero_diag else "_keepdiag"
@@ -261,12 +314,12 @@ def get_or_build_v2_operators(
         )
         if not zero_diag:
             key_tuple = (*key_tuple, "keepdiag")
-        parity_key = _cache_key(key_tuple, edge_index)
+        parity_key = cache_key(key_tuple, edge_index)
         parity_path = (
             cache_root
             / f"{dataset_name}_parity_a{alpha}_m{top_m}{zd_suffix}_{parity_key}.pt"
         )
-        parity_ops = _load_cache(parity_path)
+        parity_ops = load_cache(parity_path)
 
     if parity_ops is None:
         pi_odd, pi_even, pi_all = compute_parity_rwr_topm(
@@ -280,7 +333,7 @@ def get_or_build_v2_operators(
         )
         parity_ops = {"odd": pi_odd.cpu(), "even": pi_even.cpu(), "all": pi_all.cpu()}
         if use_cache:
-            _save_cache(parity_path, parity_ops)
+            save_cache(parity_path, parity_ops)
 
     pi_odd = parity_ops["odd"].to(device)
     pi_even = parity_ops["even"].to(device)
@@ -292,7 +345,7 @@ def get_or_build_v2_operators(
         rng_states = [torch.get_rng_state()] + (
             [cuda_rng] if cuda_rng is not None else []
         )
-        pur_key = _cache_key(
+        pur_key = cache_key(
             (
                 _V2_CACHE_VERSION,
                 "soft_pur",
@@ -311,7 +364,7 @@ def get_or_build_v2_operators(
             cache_root
             / f"{dataset_name}_sp{split_id}_t{temp}_{soft_mode}{zd_suffix}_{pur_key}.pt"
         )
-        cached = _load_cache(pur_path)
+        cached = load_cache(pur_path)
         if cached is not None:
             torch.set_rng_state(cached["cpu_rng"])
             if device.type == "cuda":
@@ -335,7 +388,7 @@ def get_or_build_v2_operators(
             show_progress=show_progress and num_nodes > 4096,
         )
         if use_cache:
-            _save_cache(
+            save_cache(
                 pur_path,
                 {
                     "pur": pi_pur.cpu(),
@@ -351,39 +404,5 @@ def get_or_build_v2_operators(
     return {"odd": pi_odd, "even": pi_even, "all": pi_all, "pur": pi_pur}
 
 
-class ParityGNNv2(nn.Module):
-    """正式定型版 ParityGNN v2：四通道正交拼接 + 通道独立 LayerNorm。"""
-
-    def __init__(
-        self,
-        in_dim: int,
-        hidden_dim: int,
-        out_dim: int,
-        num_ops: int,
-        dropout: float = 0.5,
-        use_layernorm: bool = True,
-    ):
-        super().__init__()
-        self.dropout = dropout
-        self.use_layernorm = use_layernorm
-        self.num_channels = 1 + num_ops
-
-        self.input_proj = nn.Linear(in_dim, hidden_dim)
-        if use_layernorm:
-            self.norms = nn.ModuleList(
-                [nn.LayerNorm(hidden_dim) for _ in range(self.num_channels)]
-            )
-        self.classifier = nn.Linear(hidden_dim * self.num_channels, out_dim)
-
-    def forward(self, x: torch.Tensor, operators: list):
-        x = F.dropout(x, p=self.dropout, training=self.training)
-        h_ego = F.relu(self.input_proj(x))
-        channels = [h_ego] + [torch.sparse.mm(op, h_ego) for op in operators]
-
-        if self.use_layernorm:
-            channels = [norm(c) for norm, c in zip(self.norms, channels)]
-
-        z = F.dropout(
-            torch.cat(channels, dim=-1), p=self.dropout, training=self.training
-        )
-        return self.classifier(z)
+# Backwards-compatible alias
+get_or_build_v2_operators = get_or_build_operators

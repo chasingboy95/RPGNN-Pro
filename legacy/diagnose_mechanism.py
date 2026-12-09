@@ -16,7 +16,7 @@ from sklearn.metrics import roc_auc_score
 from torch_geometric.utils import degree
 
 from src.data import generate_splits, get_dataset
-from src.pruning_rwr import (
+from legacy.pruning_rwr import (
     compute_edge_cosine,
     get_warmup_features,
     prune_edges_one_step,
