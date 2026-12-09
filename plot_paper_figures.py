@@ -48,7 +48,7 @@ def plot_pareto_efficiency(out_dir="figures"):
             "better_txt": (225, 81.9),
             "points": [
                 # (name, mem_mb, acc, color, marker, size, (dx, dy), ha)
-                ("RPGNN (Ours)", 331.4, 80.11, "#C0392B", "*", 220, (36, 1.3), "left"),
+                ("ParityGNN (Ours)", 331.4, 80.11, "#C0392B", "*", 220, (36, 1.3), "left"),
                 ("ACM-GCN", 220.0, 78.25, "#1F618D", "o", 75, (12, -2.2), "left"),
                 ("FSGNN", 818.5, 70.80, "#2E86C1", "s", 70, (-16, 1.5), "right"),
                 ("GloGNN", 297.5, 61.85, "#7F8C8D", "^", 75, (18, 0.2), "left"),
@@ -65,7 +65,7 @@ def plot_pareto_efficiency(out_dir="figures"):
             "better_xy": (145, 51.8),
             "better_txt": (225, 51.1),
             "points": [
-                ("RPGNN (Ours)", 341.2, 50.18, "#C0392B", "*", 220, (36, 0.55), "left"),
+                ("ParityGNN (Ours)", 341.2, 50.18, "#C0392B", "*", 220, (36, 0.55), "left"),
                 ("GloGNN", 302.1, 49.38, "#7F8C8D", "^", 75, (22, -0.55), "left"),
                 ("FSGNN", 863.1, 47.54, "#2E86C1", "s", 70, (-16, 0.55), "right"),
                 ("ACM-GCN", 238.0, 44.81, "#1F618D", "o", 75, (20, 0.35), "left"),
@@ -126,7 +126,7 @@ def plot_pareto_efficiency(out_dir="figures"):
 
         # Scatter points & clean non-overlapping labels
         for name, mem, acc, color, marker, size, (dx, dy), ha in cfg["points"]:
-            is_ours = "RPGNN" in name
+            is_ours = "ParityGNN" in name
             edge = "#7B241C" if is_ours else "white"
             lw = 0.8 if is_ours else 0.6
             ax.scatter(

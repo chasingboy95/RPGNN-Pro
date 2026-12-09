@@ -10,7 +10,7 @@ from sklearn.metrics import roc_auc_score
 
 from run_noise_robustness import BINARY_DATASETS, inject_random_noise_edges
 from src.data import get_dataset, get_splits
-from src.model import RPGNN
+from src.model import ParityGNN
 from src.pruning_rwr import get_or_build_operators, strip_diagonal_and_rownorm
 
 
@@ -70,7 +70,7 @@ def eval_variant(
         operators = [strip_diagonal_and_rownorm(op) for op in operators]
 
         tr_mask, va_mask, te_mask = tr_mask.to(device), va_mask.to(device), te_mask.to(device)
-        model = RPGNN(
+        model = ParityGNN(
             in_dim, args.hidden, out_dim, len(operators),
             dropout=args.dropout, fusion="tri_channel",
         ).to(device)

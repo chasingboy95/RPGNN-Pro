@@ -16,7 +16,7 @@ from sklearn.metrics import roc_auc_score
 from tqdm import tqdm
 
 from src.data import get_dataset, get_splits
-from src.model import RPGNN, MLPBaseline
+from src.model import ParityGNN, MLPBaseline
 from src.pruning_rwr import get_or_build_operators, strip_diagonal_and_rownorm
 
 
@@ -157,7 +157,7 @@ def main():
             model = MLPBaseline(in_dim, args.hidden, out_dim, args.dropout).to(device)
             params = model.parameters()
         else:
-            model = RPGNN(
+            model = ParityGNN(
                 in_dim, args.hidden, out_dim, len(operators), args.dropout, args.fusion
             ).to(device)
             base_params, struct_params = [], []
@@ -218,7 +218,7 @@ def main():
         )
 
     zd_tag = "-zd" if args.zero_diag else ""
-    tag = "MLP" if args.baseline_mlp else f"RPGNN-{args.fusion}{zd_tag}"
+    tag = "MLP" if args.baseline_mlp else f"ParityGNN-{args.fusion}{zd_tag}"
     peak_mem = (
         torch.cuda.max_memory_allocated() / (1024**2) if device == "cuda" else 0.0
     )

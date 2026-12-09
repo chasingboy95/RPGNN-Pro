@@ -38,7 +38,7 @@ ALL_MODELS = ["FSGNN", "ACM-GCN", "GloGNN"]
 
 
 def get_hparams(dataset: str):
-    """与 RPGNN v2 / H2GCN-Lite 保持严格一致的容量与优化超参协议。"""
+    """与 ParityGNN v2 / H2GCN-Lite 保持严格一致的容量与优化超参协议。"""
     if dataset.lower() in MODERN_HETERO:
         return dict(hidden=128, dropout=0.3, lr=0.005, wd=5e-4)
     return dict(hidden=64, dropout=0.6, lr=0.01, wd=5e-4)

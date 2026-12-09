@@ -10,7 +10,7 @@ import torch.nn.functional as F
 from torch_geometric.utils import remove_self_loops, to_undirected
 
 from src.data import get_dataset, get_splits
-from src.rpgnn_v2 import RPGNNv2, get_or_build_v2_operators
+from src.paritygnn_v2 import ParityGNNv2, get_or_build_v2_operators
 
 DEFAULTS = {
     "roman-empire": dict(
@@ -40,7 +40,7 @@ ALL_MODELS = [
     "FSGNN",
     "ACM-GCN",
     "GloGNN",
-    "RPGNN",
+    "ParityGNN",
 ]
 
 
@@ -421,7 +421,7 @@ def measure_single_model(
             c_lp = torch.sparse.mm(adj_loop, c_lp)
             views.extend([c_no, c_lp])
         prep_inputs = (views,)
-    elif model_name == "RPGNN":
+    elif model_name == "ParityGNN":
         op_dict = get_or_build_v2_operators(
             dataset_name=data._ds_name,
             split_id=0,
@@ -445,10 +445,10 @@ def measure_single_model(
     sync_device(device)
     prep_cold_s = time.perf_counter() - t0
 
-    # 热缓存读取耗时（仅 RPGNN 有磁盘算子缓存，其余为内存张量读取）
+    # 热缓存读取耗时（仅 ParityGNN 有磁盘算子缓存，其余为内存张量读取）
     sync_device(device)
     t_hot = time.perf_counter()
-    if model_name == "RPGNN":
+    if model_name == "ParityGNN":
         op_dict_hot = get_or_build_v2_operators(
             dataset_name=data._ds_name,
             split_id=0,
@@ -509,8 +509,8 @@ def measure_single_model(
             in_dim, hp["hidden"], out_dim, hp["dropout"], alpha=hp["alpha"]
         ).to(device)
         fwd = lambda: model(x, prep_inputs[0])
-    elif model_name == "RPGNN":
-        model = RPGNNv2(
+    elif model_name == "ParityGNN":
+        model = ParityGNNv2(
             in_dim,
             hp["hidden"],
             out_dim,

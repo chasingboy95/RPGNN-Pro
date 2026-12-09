@@ -11,7 +11,7 @@ import torch
 import torch.nn.functional as F
 
 from src.data import get_dataset, get_splits
-from src.rpgnn_v2 import RPGNNv2, get_or_build_v2_operators
+from src.paritygnn_v2 import ParityGNNv2, get_or_build_v2_operators
 
 DEFAULTS = {
     "roman-empire": dict(
@@ -70,7 +70,7 @@ def eval_config(
         ops = [op_dict["odd"], op_dict["even"], op_dict["pur"]]
         tr_m, va_m, te_m = tr_mask.to(device), va_mask.to(device), te_mask.to(device)
 
-        model = RPGNNv2(
+        model = ParityGNNv2(
             in_dim,
             hp["hidden"],
             out_dim,

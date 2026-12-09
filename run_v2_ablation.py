@@ -10,7 +10,7 @@ from sklearn.metrics import roc_auc_score
 
 from run_noise_robustness import BINARY_DATASETS, inject_random_noise_edges
 from src.data import get_dataset, get_splits
-from src.rpgnn_v2 import RPGNNv2, get_or_build_v2_operators
+from src.paritygnn_v2 import ParityGNNv2, get_or_build_v2_operators
 
 # 统一的三组超参协议（与 11 数据集主实验完全一致）
 MODERN_HETERO = {"roman-empire", "amazon-ratings", "minesweeper", "tolokers"}
@@ -113,7 +113,7 @@ def run_single(
             va_mask.to(device),
             te_mask.to(device),
         )
-        model = RPGNNv2(
+        model = ParityGNNv2(
             in_dim,
             hp["hidden"],
             out_dim,

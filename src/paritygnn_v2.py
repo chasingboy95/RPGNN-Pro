@@ -351,8 +351,8 @@ def get_or_build_v2_operators(
     return {"odd": pi_odd, "even": pi_even, "all": pi_all, "pur": pi_pur}
 
 
-class RPGNNv2(nn.Module):
-    """正式定型版 RPGNN v2：四通道正交拼接 + 通道独立 LayerNorm。"""
+class ParityGNNv2(nn.Module):
+    """正式定型版 ParityGNN v2：四通道正交拼接 + 通道独立 LayerNorm。"""
 
     def __init__(
         self,

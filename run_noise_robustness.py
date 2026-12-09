@@ -12,7 +12,7 @@ from torch_geometric.nn.conv.gcn_conv import gcn_norm
 from torch_geometric.utils import remove_self_loops
 
 from src.data import get_dataset, get_splits
-from src.model import RPGNN
+from src.model import ParityGNN
 from src.pruning_rwr import get_or_build_operators, strip_diagonal_and_rownorm
 
 BINARY_DATASETS = {"minesweeper", "tolokers"}
@@ -169,7 +169,7 @@ def eval_h2gcn_on_noisy_graph(
     return float(np.mean(scores)), float(np.std(scores)), float(np.mean(elapsed))
 
 
-def eval_rpgnn_on_noisy_graph(
+def eval_paritygnn_on_noisy_graph(
     dataset_name: str,
     noisy_edge_index: torch.Tensor,
     noise_ratio: float,
@@ -218,7 +218,7 @@ def eval_rpgnn_on_noisy_graph(
             va_mask.to(device),
             te_mask.to(device),
         )
-        model = RPGNN(
+        model = ParityGNN(
             in_dim,
             args.hidden,
             out_dim,
@@ -304,7 +304,7 @@ def main():
             h2_mean, h2_std, h2_t = eval_h2gcn_on_noisy_graph(
                 ds, noisy_ei, args, device
             )
-            rp_mean, rp_std, rp_t = eval_rpgnn_on_noisy_graph(
+            rp_mean, rp_std, rp_t = eval_paritygnn_on_noisy_graph(
                 ds, noisy_ei, ratio, args, device
             )
             diff = rp_mean - h2_mean
@@ -315,16 +315,16 @@ def main():
                 "noise_ratio": ratio,
                 "h2gcn_mean": round(h2_mean, 4),
                 "h2gcn_std": round(h2_std, 4),
-                "rpgnn_mean": round(rp_mean, 4),
-                "rpgnn_std": round(rp_std, 4),
-                "rpgnn_minus_h2gcn": round(diff, 4),
+                "paritygnn_mean": round(rp_mean, 4),
+                "paritygnn_std": round(rp_std, 4),
+                "paritygnn_minus_h2gcn": round(diff, 4),
                 "h2gcn_time_s": round(h2_t, 2),
-                "rpgnn_time_s": round(rp_t, 2),
+                "paritygnn_time_s": round(rp_t, 2),
             }
             rows.append(row)
             print(
                 f"Noise {ratio * 100:4.0f}% | H2GCN-Lite: {h2_mean:6.2f} ± {h2_std:4.2f}% "
-                f"| RPGNN: {rp_mean:6.2f} ± {rp_std:4.2f}% | Diff: {diff:+6.2f}"
+                f"| ParityGNN: {rp_mean:6.2f} ± {rp_std:4.2f}% | Diff: {diff:+6.2f}"
             )
 
     file_exists = os.path.exists(args.save_csv)
@@ -337,11 +337,11 @@ def main():
                 "noise_ratio",
                 "h2gcn_mean",
                 "h2gcn_std",
-                "rpgnn_mean",
-                "rpgnn_std",
-                "rpgnn_minus_h2gcn",
+                "paritygnn_mean",
+                "paritygnn_std",
+                "paritygnn_minus_h2gcn",
                 "h2gcn_time_s",
-                "rpgnn_time_s",
+                "paritygnn_time_s",
             ],
         )
         if not file_exists:

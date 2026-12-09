@@ -1,4 +1,4 @@
-"""Train node-classification baselines under the RPGNN evaluation protocol."""
+"""Train node-classification baselines under the ParityGNN evaluation protocol."""
 
 import argparse
 import csv

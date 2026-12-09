@@ -12,7 +12,7 @@ from torch_geometric.utils import to_undirected
 
 from run_noise_robustness import inject_random_noise_edges
 from src.data import get_dataset, get_splits
-from src.model import RPGNN
+from src.model import ParityGNN
 from src.pruning_rwr import (
     compute_sparse_rwr_topm,
     get_warmup_features,
@@ -71,7 +71,7 @@ def zero_operator(op):
 
 def train_variant(x, y, masks, classes, operators, args, seed):
     torch.manual_seed(seed)
-    model = RPGNN(x.size(1), args.hidden, classes, len(operators), args.dropout, "tri_channel").to(x.device)
+    model = ParityGNN(x.size(1), args.hidden, classes, len(operators), args.dropout, "tri_channel").to(x.device)
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr, weight_decay=args.wd)
     tr, va, te = masks
     best_key, best_logits = (-float("inf"), -float("inf")), None

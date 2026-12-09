@@ -9,7 +9,7 @@ from tqdm import tqdm
 
 from run_noise_robustness import BINARY_DATASETS, inject_random_noise_edges
 from src.data import get_dataset, get_splits
-from src.rpgnn_v2 import RPGNNv2, get_or_build_v2_operators
+from src.paritygnn_v2 import ParityGNNv2, get_or_build_v2_operators
 
 
 @torch.no_grad()
@@ -114,7 +114,7 @@ def main():
             va_mask.to(device),
             te_mask.to(device),
         )
-        model = RPGNNv2(
+        model = ParityGNNv2(
             in_dim,
             args.hidden,
             out_dim,
@@ -161,7 +161,7 @@ def main():
         else ""
     )
     print(
-        f"[{ds.upper()} | RPGNNv2-{args.variant}{noise_tag}] "
+        f"[{ds.upper()} | ParityGNNv2-{args.variant}{noise_tag}] "
         f"10-Split {metric_name}: {np.mean(test_scores):.2f} ± {np.std(test_scores):.2f}% "
         f"| Pre: {np.mean(pre_times):.2f}s | Train: {np.mean(train_times):.2f}s | Mem: {peak_mem:.1f} MB"
     )

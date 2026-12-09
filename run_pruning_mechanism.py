@@ -1,4 +1,4 @@
-"""Test the RPGNN pruning mechanism across independent random-addition graphs.
+"""Test the ParityGNN pruning mechanism across independent random-addition graphs.
 
 Each Prob trajectory fixes the exact retained undirected edge count of every
 round for the Random and cosine-ranked controls. The S=1 runs use the first
@@ -206,7 +206,7 @@ def write_summary(rows, path, expected_splits):
     groups = defaultdict(list)
     for row in rows:
         groups[row_key(row)[:3]].append(row)
-    sections = ["# RPGNN pruning mechanism", "",
+    sections = ["# ParityGNN pruning mechanism", "",
                 f"Test accuracy in percent. Paired deltas in percentage points. Expected {expected_splits} splits per graph.",
                 "S=1 uses the first trajectory. Original-only zeros the pruned channel.", "",
                 "| Dataset | Added edges | Graph seed | Splits | " + " | ".join(MODES) + " |",

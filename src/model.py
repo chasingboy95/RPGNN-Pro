@@ -19,7 +19,7 @@ class MLPBaseline(nn.Module):
         return self.fc2(h)
 
 
-class RPGNN(nn.Module):
+class ParityGNN(nn.Module):
     def __init__(
         self,
         in_dim: int,
