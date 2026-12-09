@@ -53,6 +53,7 @@ def run_single(
     zero_diag = variant != "no_zd"
     soft_mode = "random" if variant == "random_soft" else "soft"
     use_layernorm = variant != "no_ln"
+    need_all = variant == "no_parity"
 
     x, y = data.x.to(device), data.y.to(device)
     scores, pre_times, train_times = [], [], []
@@ -74,6 +75,7 @@ def run_single(
             top_m=hp["top_m"],
             zero_diag=zero_diag,
             soft_mode=soft_mode,
+            need_all=need_all,
             cache_dir=cache_dir,
             use_cache=True,
             device=device,

@@ -1,5 +1,6 @@
 """Parity-decoupled RWR and continuous soft-purified RWR sparse operators."""
 
+from collections import OrderedDict
 from pathlib import Path
 
 import torch
@@ -8,11 +9,36 @@ import torch.nn.functional as F
 from torch_geometric.utils import degree, remove_self_loops
 from tqdm import tqdm
 
-from src.graph_ops import cache_key, load_cache, save_cache
+from src.graph_ops import (
+    cache_key,
+    load_cache,
+    pack_sparse_coo,
+    save_cache,
+    unpack_sparse_coo,
+)
 
 torch.sparse.check_sparse_tensor_invariants.disable()
 
 _V2_CACHE_VERSION = 2
+
+# Bounded process-local caches (zero impact on numerics; avoids redundant disk I/O & H2D copies)
+_PARITY_MEM_CACHE: "OrderedDict[tuple, dict]" = OrderedDict()
+_WARMUP_MEM_CACHE: "OrderedDict[str, dict]" = OrderedDict()
+_PARITY_MEM_LIMIT = 8
+_WARMUP_MEM_LIMIT = 64
+
+
+def clear_operator_memory_cache() -> None:
+    """Clear in-memory parity and warmup caches (useful for cold/disk cache benchmarks)."""
+    _PARITY_MEM_CACHE.clear()
+    _WARMUP_MEM_CACHE.clear()
+
+
+def _put_lru(cache: OrderedDict, key, value, maxsize: int) -> None:
+    cache[key] = value
+    cache.move_to_end(key)
+    while len(cache) > maxsize:
+        cache.popitem(last=False)
 
 
 class WarmupMLP(nn.Module):
@@ -58,16 +84,16 @@ def get_warmup_features(
     )
     model.train()
     for _ in epoch_iter:
-        optimizer.zero_grad()
+        optimizer.zero_grad(set_to_none=True)
         logits, _ = model(x_dev)
         loss = F.cross_entropy(logits[tr_mask], y_dev[tr_mask])
         loss.backward()
         optimizer.step()
 
     model.eval()
-    with torch.no_grad():
+    with torch.inference_mode():
         _, h = model(x_dev)
-    return h.detach()
+    return h.detach().clone()
 
 
 def compute_edge_cosine(
@@ -119,10 +145,11 @@ def compute_parity_rwr_topm(
     top_m: int = 32,
     zero_diag: bool = True,
     chunk_size: int = 1024,
+    need_all: bool = True,
     device="cpu",
     show_progress: bool = False,
 ):
-    """Self-loop-free parity-decoupled RWR returning (Pi_odd, Pi_even, Pi_all)."""
+    """Self-loop-free parity-decoupled RWR returning (Pi_odd, Pi_even, Pi_all_or_None)."""
     ei, _ = remove_self_loops(edge_index.to(device))
     if ei.size(1) == 0:
         empty = torch.sparse_coo_tensor(
@@ -131,7 +158,7 @@ def compute_parity_rwr_topm(
             (num_nodes, num_nodes),
             device=device,
         ).coalesce()
-        return empty, empty, empty
+        return empty, empty, (empty if need_all else None)
 
     col = ei[1]
     deg = degree(col, num_nodes=num_nodes).clamp(min=1.0)
@@ -169,7 +196,8 @@ def compute_parity_rwr_topm(
             else:
                 R_even.add_(R, alpha=weight)
 
-        R_all = R_odd + R_even
+        if need_all:
+            R_all = R_odd + R_even
 
         r, c, v = _extract_topm_sparse(R_odd, start, end, m, zero_diag=zero_diag)
         odd_r.append(r)
@@ -181,10 +209,11 @@ def compute_parity_rwr_topm(
         even_c.append(c)
         even_v.append(v)
 
-        r, c, v = _extract_topm_sparse(R_all, start, end, m, zero_diag=zero_diag)
-        all_r.append(r)
-        all_c.append(c)
-        all_v.append(v)
+        if need_all:
+            r, c, v = _extract_topm_sparse(R_all, start, end, m, zero_diag=zero_diag)
+            all_r.append(r)
+            all_c.append(c)
+            all_v.append(v)
 
     def _pack(rs, cs, vs):
         idx = torch.stack([torch.cat(rs), torch.cat(cs)], dim=0)
@@ -195,7 +224,7 @@ def compute_parity_rwr_topm(
     return (
         _pack(odd_r, odd_c, odd_v),
         _pack(even_r, even_c, even_v),
-        _pack(all_r, all_c, all_v),
+        _pack(all_r, all_c, all_v) if need_all else None,
     )
 
 
@@ -272,6 +301,70 @@ def compute_soft_purified_rwr_topm(
     ).coalesce()
 
 
+def _get_or_train_warmup_features(
+    x: torch.Tensor,
+    y: torch.Tensor,
+    tr_mask: torch.Tensor,
+    split_id: int,
+    backend,
+    cache_root: Path,
+    use_cache: bool,
+    device: torch.device,
+    show_progress: bool = False,
+) -> torch.Tensor:
+    """Get WarmupMLP representations with exact RNG state preservation across noise/hyperparams."""
+    if not use_cache:
+        return get_warmup_features(
+            x, y, tr_mask, device=device, show_progress=show_progress
+        )
+
+    cuda_rng = torch.cuda.get_rng_state(device) if device.type == "cuda" else None
+    rng_states = [torch.get_rng_state()] + ([cuda_rng] if cuda_rng is not None else [])
+    w_key = cache_key(
+        (
+            _V2_CACHE_VERSION,
+            "warmup",
+            torch.__version__,
+            backend,
+            split_id,
+            int(y.max().item()),
+        ),
+        x,
+        tr_mask,
+        y[tr_mask],
+        *rng_states,
+    )
+
+    cached = _WARMUP_MEM_CACHE.get(w_key)
+    if cached is not None:
+        _WARMUP_MEM_CACHE.move_to_end(w_key)
+    else:
+        w_path = cache_root / f"warmup_sp{split_id}_{w_key}.pt"
+        cached = load_cache(w_path)
+        if cached is not None:
+            _put_lru(_WARMUP_MEM_CACHE, w_key, cached, _WARMUP_MEM_LIMIT)
+
+    if cached is not None:
+        torch.set_rng_state(cached["cpu_rng"])
+        if device.type == "cuda":
+            torch.cuda.set_rng_state(cached["cuda_rng"], device)
+        return cached["h_sim"].to(device)
+
+    h_sim = get_warmup_features(
+        x, y, tr_mask, device=device, show_progress=show_progress
+    )
+    payload = {
+        "h_sim": h_sim.detach().cpu(),
+        "cpu_rng": torch.get_rng_state(),
+        "cuda_rng": (
+            torch.cuda.get_rng_state(device) if device.type == "cuda" else None
+        ),
+    }
+    _put_lru(_WARMUP_MEM_CACHE, w_key, payload, _WARMUP_MEM_LIMIT)
+    save_cache(cache_root / f"warmup_sp{split_id}_{w_key}.pt", payload)
+    return h_sim
+
+
 def get_or_build_operators(
     dataset_name: str,
     split_id: int,
@@ -285,24 +378,33 @@ def get_or_build_operators(
     top_m: int = 32,
     zero_diag: bool = True,
     soft_mode: str = "soft",
+    need_all: bool = False,
     cache_dir: str = "./cache",
     use_cache: bool = True,
     device="cpu",
     show_progress: bool = False,
 ) -> dict:
-    """Return {'odd': Pi_odd, 'even': Pi_even, 'all': Pi_all, 'pur': Pi_pur} with optional disk cache."""
+    """Return {'odd': Pi_odd, 'even': Pi_even, 'all': Pi_all_or_None, 'pur': Pi_pur}.
+
+    Uses bounded process-local memory caches and dense-packed disk caches with exact
+    RNG state preservation so cached and uncached runs are bitwise identical.
+    """
     device = torch.device(device)
     cache_root = Path(cache_dir)
     zd_suffix = "" if zero_diag else "_keepdiag"
+    backend = (
+        (device.type, torch.version.cuda, torch.cuda.get_device_name(device))
+        if device.type == "cuda"
+        else device.type
+    )
 
-    parity_ops = None
+    # 1. Parity RWR operators (label-independent; shared across all splits)
+    pi_odd = pi_even = pi_all = None
     parity_key = None
+    parity_path = None
+    mem_key = None
+
     if use_cache:
-        backend = (
-            (device.type, torch.version.cuda, torch.cuda.get_device_name(device))
-            if device.type == "cuda"
-            else device.type
-        )
         key_tuple = (
             _V2_CACHE_VERSION,
             "parity",
@@ -315,31 +417,65 @@ def get_or_build_operators(
         if not zero_diag:
             key_tuple = (*key_tuple, "keepdiag")
         parity_key = cache_key(key_tuple, edge_index)
-        parity_path = (
-            cache_root
-            / f"{dataset_name}_parity_a{alpha}_m{top_m}{zd_suffix}_{parity_key}.pt"
-        )
-        parity_ops = load_cache(parity_path)
+        mem_key = (parity_key, str(device))
 
-    if parity_ops is None:
+        mem_entry = _PARITY_MEM_CACHE.get(mem_key)
+        if mem_entry is not None and (not need_all or mem_entry["all"] is not None):
+            _PARITY_MEM_CACHE.move_to_end(mem_key)
+            pi_odd, pi_even, pi_all = (
+                mem_entry["odd"],
+                mem_entry["even"],
+                mem_entry["all"],
+            )
+        else:
+            parity_path = (
+                cache_root
+                / f"{dataset_name}_parity_a{alpha}_m{top_m}{zd_suffix}_{parity_key}.pt"
+            )
+            disk_entry = load_cache(parity_path)
+            if disk_entry is not None and (
+                not need_all or disk_entry.get("all") is not None
+            ):
+                pi_odd = unpack_sparse_coo(disk_entry["odd"], device)
+                pi_even = unpack_sparse_coo(disk_entry["even"], device)
+                pi_all = unpack_sparse_coo(disk_entry.get("all"), device)
+                _put_lru(
+                    _PARITY_MEM_CACHE,
+                    mem_key,
+                    {"odd": pi_odd, "even": pi_even, "all": pi_all},
+                    _PARITY_MEM_LIMIT,
+                )
+
+    if pi_odd is None:
         pi_odd, pi_even, pi_all = compute_parity_rwr_topm(
             edge_index,
             num_nodes,
             alpha=alpha,
             top_m=top_m,
             zero_diag=zero_diag,
+            need_all=need_all,
             device=device,
             show_progress=show_progress and num_nodes > 4096,
         )
-        parity_ops = {"odd": pi_odd.cpu(), "even": pi_even.cpu(), "all": pi_all.cpu()}
         if use_cache:
-            save_cache(parity_path, parity_ops)
+            _put_lru(
+                _PARITY_MEM_CACHE,
+                mem_key,
+                {"odd": pi_odd, "even": pi_even, "all": pi_all},
+                _PARITY_MEM_LIMIT,
+            )
+            save_cache(
+                parity_path,
+                {
+                    "odd": pack_sparse_coo(pi_odd),
+                    "even": pack_sparse_coo(pi_even),
+                    "all": pack_sparse_coo(pi_all),
+                },
+            )
 
-    pi_odd = parity_ops["odd"].to(device)
-    pi_even = parity_ops["even"].to(device)
-    pi_all = parity_ops["all"].to(device)
-
+    # 2. Soft-Purified RWR operator (split-dependent; reuses cached WarmupMLP h_sim)
     pi_pur = None
+    pur_path = None
     if use_cache:
         cuda_rng = torch.cuda.get_rng_state(device) if device.type == "cuda" else None
         rng_states = [torch.get_rng_state()] + (
@@ -369,11 +505,19 @@ def get_or_build_operators(
             torch.set_rng_state(cached["cpu_rng"])
             if device.type == "cuda":
                 torch.cuda.set_rng_state(cached["cuda_rng"], device)
-            pi_pur = cached["pur"].to(device)
+            pi_pur = unpack_sparse_coo(cached["pur"], device)
 
     if pi_pur is None:
-        h_sim = get_warmup_features(
-            x, y, tr_mask, device=device, show_progress=show_progress
+        h_sim = _get_or_train_warmup_features(
+            x=x,
+            y=y,
+            tr_mask=tr_mask,
+            split_id=split_id,
+            backend=backend,
+            cache_root=cache_root,
+            use_cache=use_cache,
+            device=device,
+            show_progress=show_progress,
         )
         pi_pur = compute_soft_purified_rwr_topm(
             edge_index,
@@ -391,7 +535,7 @@ def get_or_build_operators(
             save_cache(
                 pur_path,
                 {
-                    "pur": pi_pur.cpu(),
+                    "pur": pack_sparse_coo(pi_pur),
                     "cpu_rng": torch.get_rng_state(),
                     "cuda_rng": (
                         torch.cuda.get_rng_state(device)

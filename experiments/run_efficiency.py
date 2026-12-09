@@ -38,7 +38,7 @@ from src.engine import (
 )
 from src.graph_ops import build_sym_norm_adj
 from src.model import ParityGNN
-from src.operators import get_or_build_operators
+from src.operators import clear_operator_memory_cache, get_or_build_operators
 
 ALL_MODELS = [
     "MLP",
@@ -107,6 +107,7 @@ def measure_single_model(
             top_m=hp["top_m"],
             zero_diag=True,
             soft_mode="soft",
+            need_all=False,
             cache_dir=cache_dir,
             use_cache=False,
             device=device,
@@ -119,10 +120,9 @@ def measure_single_model(
     sync_device(device)
     prep_cold_s = time.perf_counter() - t0
 
-    # Hot-cache load timing (populates cache on first miss if needed, then measures read)
+    # Hot-cache disk load timing (populates cache if missing, clears RAM cache, then times disk load)
     prep_cached_s = 0.0
     if model_name == "ParityGNN":
-        # Ensure cache file exists before timing warm read
         set_seed(seed)
         _ = get_or_build_operators(
             dataset_name=ds_name,
@@ -137,11 +137,13 @@ def measure_single_model(
             top_m=hp["top_m"],
             zero_diag=True,
             soft_mode="soft",
+            need_all=False,
             cache_dir=cache_dir,
             use_cache=True,
             device=device,
             show_progress=False,
         )
+        clear_operator_memory_cache()
         set_seed(seed)
         sync_device(device)
         t_hot = time.perf_counter()
@@ -158,6 +160,7 @@ def measure_single_model(
             top_m=hp["top_m"],
             zero_diag=True,
             soft_mode="soft",
+            need_all=False,
             cache_dir=cache_dir,
             use_cache=True,
             device=device,
@@ -213,7 +216,7 @@ def measure_single_model(
     # Warmup 5 epochs to stabilize CUDA kernels
     for _ in range(min(5, epochs)):
         model.train()
-        opt.zero_grad()
+        opt.zero_grad(set_to_none=True)
         loss = F.cross_entropy(fwd()[tr_m], y[tr_m])
         loss.backward()
         opt.step()
@@ -222,13 +225,13 @@ def measure_single_model(
     t_train = time.perf_counter()
     for _ in range(epochs):
         model.train()
-        opt.zero_grad()
+        opt.zero_grad(set_to_none=True)
         out = fwd()
         loss = F.cross_entropy(out[tr_m], y[tr_m])
         loss.backward()
         opt.step()
         model.eval()
-        with torch.no_grad():
+        with torch.inference_mode():
             _ = fwd()[va_m]
     sync_device(device)
     train_s = time.perf_counter() - t_train

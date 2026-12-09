@@ -82,6 +82,7 @@ def run_dataset(ds: str, args, device: str):
     zero_diag = args.variant != "no_zd"
     soft_mode = "random" if args.variant == "random_soft" else "soft"
     use_layernorm = args.variant != "no_ln"
+    need_all = args.variant == "no_parity"
 
     x, y = data.x.to(device), data.y.to(device)
     test_scores, pre_times, train_times = [], [], []
@@ -106,6 +107,7 @@ def run_dataset(ds: str, args, device: str):
             top_m=hp["top_m"],
             zero_diag=zero_diag,
             soft_mode=soft_mode,
+            need_all=need_all,
             cache_dir=args.cache_dir,
             use_cache=not args.no_cache,
             device=device,

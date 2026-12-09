@@ -41,7 +41,7 @@ def count_params(model: nn.Module) -> int:
     return sum(p.numel() for p in model.parameters() if p.requires_grad)
 
 
-@torch.no_grad()
+@torch.inference_mode()
 def eval_metric(
     logits: torch.Tensor, y: torch.Tensor, mask: torch.Tensor, is_binary: bool = False
 ) -> float:
@@ -78,14 +78,14 @@ def train_and_eval(
     t0 = time.perf_counter()
     for _ in range(epochs):
         model.train()
-        optimizer.zero_grad()
+        optimizer.zero_grad(set_to_none=True)
         out = forward_fn()
         loss = F.cross_entropy(out[train_mask], y[train_mask])
         loss.backward()
         optimizer.step()
 
         model.eval()
-        with torch.no_grad():
+        with torch.inference_mode():
             logits = forward_fn()
             val_loss = F.cross_entropy(logits[val_mask], y[val_mask]).item()
             val_score = eval_metric(logits, y, val_mask, is_binary=is_binary)

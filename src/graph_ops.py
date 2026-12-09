@@ -117,6 +117,32 @@ def inject_random_noise_edges(
     return noisy_ei.to(orig_device)
 
 
+def pack_sparse_coo(t: torch.Tensor) -> dict:
+    """Serialize a sparse COO tensor as plain dense tensors to avoid O(nnz) load validation."""
+    if t is None:
+        return None
+    t = t.detach().cpu().coalesce()
+    return {
+        "indices": t.indices().contiguous(),
+        "values": t.values().contiguous(),
+        "size": tuple(t.size()),
+    }
+
+
+def unpack_sparse_coo(obj, device) -> torch.Tensor:
+    """Reconstruct a coalesced sparse COO tensor on `device` (supports legacy sparse format)."""
+    if obj is None:
+        return None
+    if isinstance(obj, torch.Tensor):
+        return obj.to(device).coalesce()
+    return torch.sparse_coo_tensor(
+        obj["indices"].to(device),
+        obj["values"].to(device),
+        obj["size"],
+        device=device,
+    ).coalesce()
+
+
 def cache_key(settings, *tensors) -> str:
     """Stable SHA-256 cache key over settings metadata and tensor contents."""
     digest = hashlib.sha256(repr((_CACHE_VERSION, settings)).encode())

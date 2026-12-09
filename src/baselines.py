@@ -301,13 +301,17 @@ class GNNGuardLayer(nn.Module):
         p0: float = 0.1,
         use_memory: bool = True,
         dropout: float = 0.0,
+        cache_static_weights: bool = False,
     ):
         super().__init__()
         self.lin = nn.Linear(in_dim, out_dim)
         self.p0 = p0
         self.use_memory = use_memory
         self.dropout = dropout
+        self.cache_static_weights = cache_static_weights
         self.beta_logit = nn.Parameter(torch.tensor(0.0)) if use_memory else None
+        self._cached_key = None
+        self._cached_weights = None
 
     @torch.no_grad()
     def _compute_edge_weights(self, h: torch.Tensor, edge_index: torch.Tensor):
@@ -337,7 +341,16 @@ class GNNGuardLayer(nn.Module):
 
     def forward(self, h: torch.Tensor, edge_index: torch.Tensor, prev_weights=None):
         # Compute similarity on clean activations before dropout to avoid train/eval shift.
-        nbr_w, self_w = self._compute_edge_weights(h, edge_index)
+        if self.cache_static_weights and not self.use_memory:
+            key = (id(h), h._version, id(edge_index), edge_index._version, h.device)
+            if self._cached_key == key and self._cached_weights is not None:
+                nbr_w, self_w = self._cached_weights
+            else:
+                nbr_w, self_w = self._compute_edge_weights(h, edge_index)
+                self._cached_key = key
+                self._cached_weights = (nbr_w, self_w)
+        else:
+            nbr_w, self_w = self._compute_edge_weights(h, edge_index)
 
         if self.use_memory and prev_weights is not None:
             beta = torch.sigmoid(self.beta_logit)
@@ -370,7 +383,12 @@ class GNNGuard(nn.Module):
     ):
         super().__init__()
         self.conv1 = GNNGuardLayer(
-            in_dim, hidden_dim, p0=p0, use_memory=False, dropout=0.0
+            in_dim,
+            hidden_dim,
+            p0=p0,
+            use_memory=False,
+            dropout=0.0,
+            cache_static_weights=True,
         )
         self.conv2 = GNNGuardLayer(
             hidden_dim, out_dim, p0=p0, use_memory=True, dropout=dropout
