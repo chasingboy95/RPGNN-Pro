@@ -1,0 +1,17 @@
+dataset,corruption,max_abs_dev
+cora,random_40,0.5972
+cora,dice_40,0.616
+cora,margin_hub_40,0.6007
+cora,prbcd_10,0.5997
+roman-empire,random_40,0.5147
+roman-empire,dice_40,0.5297
+roman-empire,margin_hub_40,0.5565
+roman-empire,prbcd_10,0.5215
+amazon-ratings,random_40,0.8422
+amazon-ratings,dice_40,0.8449
+amazon-ratings,margin_hub_40,0.8416
+amazon-ratings,prbcd_10,0.8472
+minesweeper,random_40,0.1048
+minesweeper,dice_40,0.1053
+minesweeper,margin_hub_40,0.1051
+minesweeper,prbcd_10,0.1055

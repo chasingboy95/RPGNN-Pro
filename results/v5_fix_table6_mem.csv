@@ -1,0 +1,13 @@
+dataset,model,params,time_s,peak_mem_mb
+roman-empire,ParityGNN (Cached),48786,8.6647,322.6
+roman-empire,Soft-Parity Only (Cached),46226,6.1276,291.09
+roman-empire,Soft-Parity + Raw (Cached),51346,11.4382,389.82
+roman-empire,ParityGNN (Cold-Start),48786,11.4953,688.19
+amazon-ratings,ParityGNN (Cached),42117,9.8333,338.76
+amazon-ratings,Soft-Parity Only (Cached),41221,6.9134,303.86
+amazon-ratings,Soft-Parity + Raw (Cached),43013,12.8963,406.15
+amazon-ratings,ParityGNN (Cold-Start),42117,14.2826,749.54
+tolokers,ParityGNN (Cached),3458,5.6068,145.89
+tolokers,Soft-Parity Only (Cached),2946,4.2638,138.55
+tolokers,Soft-Parity + Raw (Cached),3970,7.1781,186.76
+tolokers,ParityGNN (Cold-Start),3458,11.6508,823.37
