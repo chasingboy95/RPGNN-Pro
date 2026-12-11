@@ -1,0 +1,4 @@
+dataset,clean_edge_cos_mean,noise_edge_cos_mean,separation_gap,clean_cos_std,clean_max_abs_dev,delta_mu_40pct_noise
+cora,0.7961,0.5342,0.2619,0.1533,0.6187,-0.0748
+roman-empire,0.489,0.4839,0.0052,0.2242,0.511,-0.0015
+minesweeper,0.8818,0.8794,0.0024,0.089,0.1828,-0.0007
