@@ -11,7 +11,6 @@ venv/
 cache/
 cache_*/
 logs/
-results/
 tmp/
 *.pth
 
