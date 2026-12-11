@@ -547,7 +547,7 @@ def _build_parity_ops_for_split(
     device: str,
     seed: int,
 ):
-    odd_raw, even_raw = compute_parity_rwr_topm(
+    odd_raw, even_raw, _ = compute_parity_rwr_topm(
         ei_cur,
         data.num_nodes,
         alpha=hp["alpha"],
@@ -556,19 +556,20 @@ def _build_parity_ops_for_split(
         zero_diag=True,
         device=device,
     )
-    h_warm = get_warmup_features(data.x, data.y, tr_m, seed=seed + sid, device=device)
+    set_seed(seed + sid)
+    h_warm = get_warmup_features(data.x, data.y, tr_m, device=device)
     cos_sim = compute_edge_cosine(ei_cur.to(device), h_warm)
-    soft_w = torch.sigmoid(cos_sim / hp["temp"]).clamp(min=1e-4)
+    soft_w = torch.sigmoid((cos_sim - cos_sim.mean()) / hp["temp"]).clamp(min=1e-4)
     pur_op = compute_soft_purified_rwr_topm(
         ei_cur,
-        data.num_nodes,
         h_warm,
+        data.num_nodes,
         alpha=hp["alpha"],
         temp=hp["temp"],
         num_iters=10,
         top_m=hp["top_m"],
         zero_diag=True,
-        mode="soft",
+        soft_mode="soft",
         device=device,
     )
     sp_odd, sp_even = build_weighted_parity_rwr(
@@ -960,7 +961,7 @@ def run_task_low_label(args, device: str):
         x, y = data.x.to(device), data.y.to(device)
 
         # Raw parity operators depend only on topology (computed once per dataset).
-        odd_raw, even_raw = compute_parity_rwr_topm(
+        odd_raw, even_raw, _ = compute_parity_rwr_topm(
             data.edge_index,
             data.num_nodes,
             alpha=hp["alpha"],
@@ -988,21 +989,22 @@ def run_task_low_label(args, device: str):
             scores = {v: [] for v in variants}
 
             for sid, (tr_m, va_m, te_m) in enumerate(splits):
-                h_warm = get_warmup_features(
-                    data.x, data.y, tr_m, seed=args.seed + sid, device=device
-                )
+                set_seed(args.seed + sid)
+                h_warm = get_warmup_features(data.x, data.y, tr_m, device=device)
                 cos_sim = compute_edge_cosine(data.edge_index.to(device), h_warm)
-                soft_w = torch.sigmoid(cos_sim / hp["temp"]).clamp(min=1e-4)
+                soft_w = torch.sigmoid((cos_sim - cos_sim.mean()) / hp["temp"]).clamp(
+                    min=1e-4
+                )
                 pur_op = compute_soft_purified_rwr_topm(
                     data.edge_index,
-                    data.num_nodes,
                     h_warm,
+                    data.num_nodes,
                     alpha=hp["alpha"],
                     temp=hp["temp"],
                     num_iters=10,
                     top_m=hp["top_m"],
                     zero_diag=True,
-                    mode="soft",
+                    soft_mode="soft",
                     device=device,
                 )
                 sp_odd, sp_even = build_weighted_parity_rwr(
