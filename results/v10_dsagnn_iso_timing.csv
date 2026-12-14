@@ -1,0 +1,9 @@
+dataset,model,params,time_s,peak_mem_mb
+roman-empire,ParityGNN (Cached),48786,8.5118,322.89
+roman-empire,ParityGNN (Cold-Start),48786,11.3395,689.19
+roman-empire,DSA-GNN (Matched K=10),42064,20.8652,621.96
+roman-empire,DSA-GNN (Val-Tuned),42067,26.9656,699.7
+minesweeper,ParityGNN (Cached),3074,4.7631,128.62
+minesweeper,ParityGNN (Cold-Start),3074,6.0911,299.96
+minesweeper,DSA-GNN (Matched K=10),1324,4.4511,38.84
+minesweeper,DSA-GNN (Val-Tuned),1327,5.0819,39.64
