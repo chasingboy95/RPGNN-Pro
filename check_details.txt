@@ -1,0 +1,209 @@
+=== 1. CORA 40% CSVs ===
+cora,random,0.4,full,84.8175,1.0349,0.01544,0.02344
+cora,random,0.4,no_pur,83.9781,1.1448,1.0,1.0
+cora,random,0.4,soft_parity_only,84.8723,1.5451,0.02521,0.04102
+cora,random,0.4,soft_parity_plus_raw,84.0146,1.5052,0.88803,0.76953
+cora,random,0.6,full,84.4526,1.3405,0.06222,0.05078
+cora,random,0.6,no_pur,83.5219,1.5571,1.0,1.0
+cora,random,0.6,soft_parity_only,84.5803,1.465,0.05758,0.06641
+cora,random,0.6,soft_parity_plus_raw,84.0146,1.5488,0.20888,0.39062
+cora,targeted_cross_class,0.4,full,81.5511,1.5408,0.10412,0.08789
+cora,targeted_cross_class,0.4,no_pur,82.1715,1.2243,1.0,1.0
+cora,targeted_cross_class,0.4,soft_parity_only,82.5,1.7435,0.33051,0.41797
+cora,targeted_cross_class,0.4,soft_parity_plus_raw,82.0803,1.5967,0.77877,0.91406
+--- noise_curve_5models.csv ---
+cora,ParityGNN,0.0,87.9927,0.8857
+cora,H2GCN-Lite,0.0,88.7774,0.7535
+cora,ACM-GCN,0.0,88.1204,1.2707
+cora,FSGNN,0.0,88.2847,0.982
+cora,GNNGuard,0.0,88.3212,0.894
+cora,ParityGNN,0.1,86.6423,1.2716
+cora,H2GCN-Lite,0.1,87.6642,1.1284
+cora,ACM-GCN,0.1,86.1314,1.0225
+cora,FSGNN,0.1,86.9343,0.9834
+cora,GNNGuard,0.1,87.281,1.1657
+cora,ParityGNN,0.2,85.6569,0.9766
+cora,H2GCN-Lite,0.2,86.5511,0.8753
+cora,ACM-GCN,0.2,84.7445,0.9594
+cora,FSGNN,0.2,85.4197,0.7588
+cora,GNNGuard,0.2,86.3504,0.8932
+cora,ParityGNN,0.3,85.8394,1.3315
+cora,H2GCN-Lite,0.3,86.6788,0.7954
+cora,ACM-GCN,0.3,84.5073,0.6397
+cora,FSGNN,0.3,85.5109,1.0329
+cora,GNNGuard,0.3,86.2591,1.0421
+cora,ParityGNN,0.4,84.3796,1.3926
+cora,H2GCN-Lite,0.4,85.5839,1.243
+cora,ACM-GCN,0.4,82.8467,1.191
+cora,FSGNN,0.4,84.3431,0.9854
+cora,GNNGuard,0.4,84.5803,0.9385
+=== 2. NOISE INJECTION IN run_noise_curve.py vs rev_soft_parity_noise ===
+experiments/run_kbs_revision.py:332:    out_csv = "results/rev_soft_parity_noise.csv"
+1:"""Random noise-edge robustness curve benchmark (5 models) and Figure 4 plotting."""
+2-
+3-import argparse
+4-import csv
+5-import os
+6-import sys
+--
+25-    H2GCNLite,
+26-    precompute_fsgnn_views,
+27-)
+28-from src.config import get_hparams
+29-from src.data import get_dataset, get_splits
+30:from src.engine import set_seed, train_and_eval
+31:from src.graph_ops import build_sym_norm_adj, inject_random_noise_edges
+32-from src.model import ParityGNN
+33-from src.operators import get_or_build_operators
+34-
+35-OUR_MODEL_NAME = "ParityGNN"
+36-DEFAULT_MODELS = [OUR_MODEL_NAME, "H2GCN-Lite", "ACM-GCN", "FSGNN", "GNNGuard"]
+37-
+38-
+39:def plot_noise_curve(csv_path: str, out_prefix: str = "figures/fig4_noise_curve"):
+40-    os.makedirs(os.path.dirname(out_prefix) or ".", exist_ok=True)
+41-    data_map = {}
+42-    with open(csv_path, "r", encoding="utf-8") as f:
+43-        for row in csv.DictReader(f):
+44-            ds = row["dataset"]
+45-            model = row["model"]
+46:            p = int(round(float(row["noise_ratio"]) * 100))
+47-            data_map.setdefault(ds, {}).setdefault(model, []).append(
+48-                (p, float(row["mean"]), float(row["std"]))
+49-            )
+50-
+51-    style_cfg = {
+--
+172-    )
+173-    parser.add_argument(
+174-        "--models", nargs="+", default=DEFAULT_MODELS, choices=DEFAULT_MODELS
+175-    )
+176-    parser.add_argument(
+177:        "--noise_ratios",
+178-        type=float,
+179-        nargs="+",
+180-        default=[0.0, 0.1, 0.2, 0.3, 0.4],
+181-    )
+182-    parser.add_argument("--cache_dir", type=str, default="./cache")
+183-    parser.add_argument(
+184:        "--out_csv", type=str, default="results/noise_curve_5models.csv"
+185-    )
+186:    parser.add_argument("--fig_prefix", type=str, default="figures/fig4_noise_curve")
+=== 3. v5_fix_tuned_hard_pruning.csv ===
+dataset,attack,budget_ratio,model,mean,std,avg_keep_q,splits
+roman-empire,dice,0.2,ParityGNN + Hard-Warmup (Tuned),76.269,0.4163,0.9,76.5796;77.0032;75.5736;75.9442;75.8030;76.3855;76.2972;76.5796;76.5619;75.9619
+roman-empire,dice,0.4,ParityGNN + Hard-Warmup (Tuned),74.9347,0.5216,0.9,74.3558;75.6442;74.6029;75.2559;74.7264;75.7677;74.6029;75.3442;74.9206;74.1264
+roman-empire,grad_edge,0.2,ParityGNN + Hard-Warmup (Tuned),75.6354,0.4791,0.9,75.2383;76.5443;75.6265;75.2559;74.9029;76.1913;76.0501;75.5383;75.7324;75.2736
+roman-empire,grad_edge,0.4,ParityGNN + Hard-Warmup (Tuned),74.0081,0.5657,0.89,73.8440;75.0971;73.7557;73.4557;73.6145;74.5852;74.0734;74.7264;73.5616;73.3675
+cora,dice,0.2,ParityGNN + Hard-Warmup (Tuned),84.5073,1.0109,0.89,84.3066;85.5839;85.0365;82.8467;84.8540;83.3942;84.8540;83.0292;85.5839;85.5839
+cora,dice,0.4,ParityGNN + Hard-Warmup (Tuned),80.8759,1.4594,0.78,79.3796;82.1168;80.4745;81.0219;83.0292;79.7445;80.4745;79.5620;83.5766;79.3796
+cora,grad_edge,0.2,ParityGNN + Hard-Warmup (Tuned),85.5657,1.3446,0.83,84.8540;86.4963;85.2190;84.1241;86.3139;83.5766;87.0438;84.4890;88.1387;85.4015
+cora,grad_edge,0.4,ParityGNN + Hard-Warmup (Tuned),83.9599,1.398,0.7,83.3942;84.1241;84.1241;82.6642;82.8467;82.6642;85.4015;83.7591;87.4088;83.2117
+=== 4. compute_parity_rwr_topm SIGNATURE ===
+140:def compute_parity_rwr_topm(
+141-    edge_index: torch.Tensor,
+142-    num_nodes: int,
+143-    alpha: float = 0.5,
+144-    num_iters: int = 10,
+145-    top_m: int = 32,
+146-    zero_diag: bool = True,
+147-    chunk_size: int = 1024,
+148-    need_all: bool = True,
+149-    device="cpu",
+150-    show_progress: bool = False,
+151-):
+152-    """Self-loop-free parity-decoupled RWR returning (Pi_odd, Pi_even, Pi_all_or_None)."""
+153-    ei, _ = remove_self_loops(edge_index.to(device))
+154-    if ei.size(1) == 0:
+155-        empty = torch.sparse_coo_tensor(
+156-            torch.empty((2, 0), dtype=torch.long, device=device),
+157-            torch.empty((0,), dtype=torch.float32, device=device),
+158-            (num_nodes, num_nodes),
+159-            device=device,
+160-        ).coalesce()
+161-        return empty, empty, (empty if need_all else None)
+162-
+163-    col = ei[1]
+164-    deg = degree(col, num_nodes=num_nodes).clamp(min=1.0)
+165-    val = 1.0 / deg[col]
+=== 5. run_kbs_v7_matched_ablation.py HEAD ===
+"""KBS v7 Matched-Budget Parity Ablation & Self-Loop-Free GCN Std (~1 min on RTX 2080 Ti).
+
+  1. results/v7_matched_parity_ablation.csv
+     - Roman-Empire & Minesweeper (10 splits):
+       * ParityGNN (Full, M=32+32, 4d): odd(32) + even(32) + pur(32)
+       * Merged All (M=32, 3d):         all(32) + pur(32)
+       * Merged All (M=64, 3d):         all(64) + pur(32)
+       * Merged All (M=64 dup, 4d):     all(64) + all(64) + pur(32)
+       * Rank-Split All (M=32+32, 4d):  all(rank 1..32) + all(rank 33..64) + pur(32)
+  2. results/v7_gcn_noselfloop_std.csv
+     - 10-split mean +/- std for self-loop-free GCN (add_self_loops=False) across all 11 datasets.
+"""
+
+import csv
+import os
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import numpy as np
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+from torch_geometric.nn import GCNConv
+from torch_geometric.utils import degree, remove_self_loops
+
+from src.config import ALL_DATASETS, get_hparams, is_binary_dataset
+from src.data import get_dataset, get_splits
+from src.engine import count_params, set_seed, train_and_eval
+from src.model import ParityGNN
+from src.operators import (
+    compute_parity_rwr_topm,
+    compute_soft_purified_rwr_topm,
+    get_warmup_features,
+)
+
+torch.sparse.check_sparse_tensor_invariants.disable()
+
+
+def build_all_rwr_rank_split(
+    edge_index: torch.Tensor,
+    num_nodes: int,
+    alpha: float = 0.5,
+    num_iters: int = 10,
+    m_each: int = 32,
+    zero_diag: bool = True,
+    chunk_size: int = 1024,
+    device: str = "cuda",
+):
+    """Compute all-hop RWR split into Top-[1..m_each] and Top-[m_each+1..2*m_each] sparse ops."""
+    ei, _ = remove_self_loops(edge_index.to(device))
+    row, col = ei[0], ei[1]
+    deg = degree(row, num_nodes, dtype=torch.float32).clamp(min=1.0)
+    w = 1.0 / deg[row]
+    P = torch.sparse_coo_tensor(ei, w, (num_nodes, num_nodes), device=device).coalesce()
+    PT = P.transpose(0, 1).coalesce()
+
+    m_tot = 2 * m_each
+    r1_rows, r1_cols, r1_vals = [], [], []
+    r2_rows, r2_cols, r2_vals = [], [], []
+
+    for start in range(0, num_nodes, chunk_size):
+        end = min(start + chunk_size, num_nodes)
+        bs = end - start
+        cur = torch.zeros((num_nodes, bs), device=device, dtype=torch.float32)
+        cur[torch.arange(start, end, device=device), torch.arange(bs, device=device)] = 1.0
+        acc = torch.zeros_like(cur)
+        factor = 1.0
+        for _ in range(1, num_iters + 1):
+            cur = torch.sparse.mm(PT, cur)
+            factor *= (1.0 - alpha)
+            acc.add_(cur, alpha=factor)
+
+        R = acc.t()
+        if zero_diag:
+            R[torch.arange(bs, device=device), torch.arange(start, end, device=device)] = 0.0
+
