@@ -1,0 +1,316 @@
+=== 1. run_noise_curve.py (lines 195-330) ===
+        + (f" ({torch.cuda.get_device_name(0)})" if torch.cuda.is_available() else "")
+    )
+
+    os.makedirs(os.path.dirname(args.out_csv) or ".", exist_ok=True)
+    selected_models = list(dict.fromkeys(args.models))
+    all_rows = []
+
+    for ds_name in dict.fromkeys(args.datasets):
+        hp = get_hparams(ds_name)
+        data, in_dim, num_classes = get_dataset(ds_name, root=args.data_root)
+        splits = get_splits(data, num_splits=args.splits, seed=args.seed)
+
+        x = data.x.to(device)
+        y = data.y.to(device)
+        clean_ei = data.edge_index.to(device)
+        n = data.num_nodes
+
+        print(f"\n==================== {ds_name.upper()} ====================")
+        for p in args.noise_ratios:
+            t0 = time.perf_counter()
+            scores = {m: [] for m in selected_models}
+
+            # Single deterministic noisy graph per ratio shared by all models and splits
+            noisy_ei = inject_random_noise_edges(
+                clean_ei, n, noise_ratio=p, seed=args.seed
+            )
+            ds_cache_tag = (
+                ds_name if p <= 0.0 else f"{ds_name}_noise{int(round(p * 100))}"
+            )
+
+            adj_no = (
+                build_sym_norm_adj(noisy_ei, n, add_loops=False, device=device)
+                if any(m in selected_models for m in ("H2GCN-Lite", "FSGNN"))
+                else None
+            )
+            adj_sl = (
+                build_sym_norm_adj(noisy_ei, n, add_loops=True, device=device)
+                if any(m in selected_models for m in ("ACM-GCN", "FSGNN"))
+                else None
+            )
+            views = (
+                precompute_fsgnn_views(x, adj_no, adj_sl, num_hops=3)
+                if "FSGNN" in selected_models
+                else None
+            )
+
+            for s, (tr_mask, va_mask, te_mask) in enumerate(splits):
+                seed = args.seed + s
+                tr_m, va_m, te_m = (
+                    tr_mask.to(device),
+                    va_mask.to(device),
+                    te_mask.to(device),
+                )
+
+                if OUR_MODEL_NAME in selected_models:
+                    set_seed(seed)
+                    op_dict = get_or_build_operators(
+                        dataset_name=ds_cache_tag,
+                        split_id=s,
+                        edge_index=noisy_ei,
+                        x=data.x,
+                        y=data.y,
+                        tr_mask=tr_mask,
+                        num_nodes=n,
+                        alpha=hp["alpha"],
+                        temp=hp["temp"],
+                        top_m=hp["top_m"],
+                        zero_diag=True,
+                        soft_mode="soft",
+                        cache_dir=args.cache_dir,
+                        use_cache=bool(args.cache_dir),
+                        device=device,
+                        show_progress=False,
+                    )
+                    ops = [op_dict["odd"], op_dict["even"], op_dict["pur"]]
+                    m_ours = ParityGNN(
+                        in_dim,
+                        hp["hidden"],
+                        num_classes,
+                        num_ops=3,
+                        dropout=hp["dropout"],
+                        use_layernorm=True,
+                    ).to(device)
+                    sc, _ = train_and_eval(
+                        m_ours,
+                        lambda: m_ours(x, ops),
+                        y,
+                        tr_m,
+                        va_m,
+                        te_m,
+                        lr=hp["lr"],
+                        wd=hp["wd"],
+                        epochs=args.epochs,
+                    )
+                    scores[OUR_MODEL_NAME].append(sc)
+
+                if "H2GCN-Lite" in selected_models:
+                    set_seed(seed)
+                    m_h2 = H2GCNLite(
+                        in_dim, hp["hidden"], num_classes, dropout=hp["dropout"]
+                    ).to(device)
+                    sc, _ = train_and_eval(
+                        m_h2,
+                        lambda: m_h2(x, adj_no),
+                        y,
+                        tr_m,
+                        va_m,
+                        te_m,
+                        lr=hp["lr"],
+                        wd=hp["wd"],
+                        epochs=args.epochs,
+                    )
+                    scores["H2GCN-Lite"].append(sc)
+
+                if "ACM-GCN" in selected_models:
+                    set_seed(seed)
+                    m_acm = ACMGCN(
+                        in_dim, hp["hidden"], num_classes, dropout=hp["dropout"]
+                    ).to(device)
+                    sc, _ = train_and_eval(
+                        m_acm,
+                        lambda: m_acm(x, adj_sl),
+                        y,
+                        tr_m,
+                        va_m,
+                        te_m,
+                        lr=hp["lr"],
+                        wd=hp["wd"],
+                        epochs=args.epochs,
+                    )
+                    scores["ACM-GCN"].append(sc)
+
+                if "FSGNN" in selected_models:
+                    set_seed(seed)
+                    m_fs = FSGNN(
+                        in_dim,
+=== 2. run_kbs_revision.py (around line 240-350) ===
+        return self.prop(x, edge_index)
+
+
+class GCNResLN(nn.Module):
+    """Platonov et al. (2023) strong control: GCN with residual connections and LayerNorm."""
+
+    def __init__(
+        self,
+        in_dim: int,
+        hidden_dim: int,
+        out_dim: int,
+        dropout: float = 0.5,
+        num_layers: int = 2,
+    ):
+        super().__init__()
+        self.input_lin = nn.Linear(in_dim, hidden_dim)
+        self.convs = nn.ModuleList(
+            [GCNConv(hidden_dim, hidden_dim, cached=True) for _ in range(num_layers)]
+        )
+        self.norms = nn.ModuleList(
+            [nn.LayerNorm(hidden_dim) for _ in range(num_layers)]
+        )
+        self.out_lin = nn.Linear(hidden_dim, out_dim)
+        self.dropout = dropout
+
+    def forward(self, x: torch.Tensor, edge_index: torch.Tensor) -> torch.Tensor:
+        h = F.dropout(x, p=self.dropout, training=self.training)
+        h = F.relu(self.input_lin(h))
+        for conv, norm in zip(self.convs, self.norms):
+            h_res = h
+            h = norm(h)
+            h = F.relu(conv(h, edge_index))
+            h = F.dropout(h, p=self.dropout, training=self.training)
+            h = h + h_res
+        return self.out_lin(h)
+
+
+class SAGEResLN(nn.Module):
+    """Platonov et al. (2023) strong control: GraphSAGE with residual connections and LayerNorm."""
+
+    def __init__(
+        self,
+        in_dim: int,
+        hidden_dim: int,
+        out_dim: int,
+        dropout: float = 0.5,
+        num_layers: int = 2,
+    ):
+        super().__init__()
+        self.input_lin = nn.Linear(in_dim, hidden_dim)
+        self.convs = nn.ModuleList(
+            [SAGEConv(hidden_dim, hidden_dim) for _ in range(num_layers)]
+        )
+        self.norms = nn.ModuleList(
+            [nn.LayerNorm(hidden_dim) for _ in range(num_layers)]
+        )
+        self.out_lin = nn.Linear(hidden_dim, out_dim)
+        self.dropout = dropout
+
+    def forward(self, x: torch.Tensor, edge_index: torch.Tensor) -> torch.Tensor:
+        h = F.dropout(x, p=self.dropout, training=self.training)
+        h = F.relu(self.input_lin(h))
+        for conv, norm in zip(self.convs, self.norms):
+            h_res = h
+            h = norm(h)
+            h = F.relu(conv(h, edge_index))
+            h = F.dropout(h, p=self.dropout, training=self.training)
+            h = h + h_res
+        return self.out_lin(h)
+
+
+def _paired_pvals(a: List[float], b: List[float]) -> Tuple[float, float]:
+    if len(a) < 2:
+        return float("nan"), float("nan")
+    t_p = float(ttest_rel(a, b).pvalue)
+    try:
+        w_p = float(wilcoxon(a, b).pvalue)
+    except ValueError:
+        w_p = 1.0
+    return t_p, w_p
+
+
+# ---------------------------------------------------------------------------
+# Task 1: Soft-Parity vs Full vs No-Pur under Random (40%/60%) & Targeted Noise
+# ---------------------------------------------------------------------------
+def run_task_soft_parity(args, device: str):
+    datasets = args.datasets or ["roman-empire", "amazon-ratings", "cora"]
+    settings = [
+        ("random", 0.4),
+        ("random", 0.6),
+        ("targeted_cross_class", 0.4),
+    ]
+    out_csv = "results/rev_soft_parity_noise.csv"
+    os.makedirs("results", exist_ok=True)
+    rows = []
+
+    for ds in datasets:
+        hp = get_hparams(ds)
+        is_bin = is_binary_dataset(ds)
+        data, in_dim, out_dim = get_dataset(ds)
+        splits = get_splits(data, num_splits=args.num_splits, seed=args.seed)
+        x, y = data.x.to(device), data.y.to(device)
+
+        for noise_type, ratio in settings:
+            if noise_type == "random":
+                ei = inject_random_noise_edges(
+                    data.edge_index, data.num_nodes, ratio, seed=args.seed
+                )
+            else:
+                ei = inject_targeted_cross_class_noise(
+                    data.edge_index, data.y, data.num_nodes, ratio, seed=args.seed
+=== 3. run_kbs_v5_fixes.py (around line 405-470) ===
+    return coalesce(torch.cat([kept, kept.flip(0)], dim=1), num_nodes=num_nodes)
+
+
+def run_task_tuned_hard_warmup(args, device: str):
+    datasets = args.datasets or ["roman-empire", "cora"]
+    out_csv = "results/v5_fix_tuned_hard_pruning.csv"
+    os.makedirs("results", exist_ok=True)
+    rows = []
+    settings = [("dice", 0.20), ("dice", 0.40), ("grad_edge", 0.20), ("grad_edge", 0.40)]
+    keep_grid = [0.60, 0.70, 0.80, 0.90]
+
+    for ds in datasets:
+        hp = get_hparams(ds)
+        is_bin = is_binary_dataset(ds)
+        data, in_dim, out_dim = get_dataset(ds)
+        splits = get_splits(data, num_splits=args.num_splits, seed=args.seed)
+        x_d, y_d = data.x.to(device), data.y.to(device)
+
+        for attack, budget in settings:
+            vals, chosen_qs = [], []
+            ei_dice = inject_dice_attack(data.edge_index, data.y, data.num_nodes, budget, seed=args.seed) if attack == "dice" else None
+
+            for sid, (tr_m, va_m, te_m) in enumerate(splits):
+                ei_adv = ei_dice if attack == "dice" else inject_surrogate_grad_edge_attack(
+                    data.x, data.edge_index, data.y, tr_m, data.num_nodes, budget, seed=args.seed + sid, device=device
+                )
+                tr_d, va_d, te_d = tr_m.to(device), va_m.to(device), te_m.to(device)
+                set_seed(args.seed + sid)
+                h_warm = get_warmup_features(data.x, data.y, tr_m, device=device)
+
+                best_val, best_test, best_q = -1.0, 0.0, 0.8
+                for q in keep_grid:
+                    ei_q = _prune_quantile(ei_adv, h_warm, data.num_nodes, q)
+                    odd_q, even_q, _ = compute_parity_rwr_topm(
+                        ei_q, data.num_nodes, alpha=hp["alpha"], num_iters=10, top_m=hp["top_m"], zero_diag=True, device=device
+                    )
+                    set_seed(args.seed + sid)
+                    m = ParityGNN(in_dim, hp["hidden"], out_dim, num_ops=2, dropout=hp["dropout"]).to(device)
+                    opt = torch.optim.Adam(m.parameters(), lr=hp["lr"], weight_decay=hp["wd"])
+                    b_vs, b_vl, b_logits = -1.0, float("inf"), None
+                    for _ in range(args.epochs):
+                        m.train()
+                        opt.zero_grad(set_to_none=True)
+                        out = m(x_d, [odd_q, even_q])
+                        F.cross_entropy(out[tr_d], y_d[tr_d]).backward()
+                        opt.step()
+                        m.eval()
+                        with torch.inference_mode():
+                            lg = m(x_d, [odd_q, even_q])
+                            vl = F.cross_entropy(lg[va_d], y_d[va_d]).item()
+                            vs = eval_metric(lg, y_d, va_d, is_binary=is_bin)
+                            if (vs, -vl) > (b_vs, -b_vl):
+                                b_vs, b_vl, b_logits = vs, vl, lg
+                    t_sc = eval_metric(b_logits, y_d, te_d, is_binary=is_bin) * 100.0
+                    if b_vs > best_val:
+                        best_val, best_test, best_q = b_vs, t_sc, q
+                vals.append(best_test)
+                chosen_qs.append(best_q)
+
+            print(f"[tuned_hard] {ds:12s} | {attack:9s} {int(budget*100):2d}% | Hard-Warmup(Tuned): {np.mean(vals):6.2f} ± {np.std(vals):.2f}% (avg_q={np.mean(chosen_qs):.2f})")
+            rows.append({
+                "dataset": ds, "attack": attack, "budget_ratio": budget,
+                "model": "ParityGNN + Hard-Warmup (Tuned)",
+                "mean": round(float(np.mean(vals)), 4), "std": round(float(np.std(vals)), 4),
+                "avg_keep_q": round(float(np.mean(chosen_qs)), 3),
+                "splits": ";".join(f"{v:.4f}" for v in vals),
