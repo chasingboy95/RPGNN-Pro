@@ -1,0 +1,24 @@
+Device: cuda
+=== TASK 1: SHORT-RANGE T=2 vs T=10 PARITY ABLATION ===
+[roman-empire] Full (T=10)               :  80.23 ± 0.48%
+[roman-empire] Full (T=2, 1+2-Hop)       :  80.40 ± 0.40%
+[roman-empire] w/o Soft-Purified (T=10)  :  80.11 ± 0.41%
+[roman-empire] w/o Soft-Purified (T=2)   :  80.36 ± 0.47%
+  -> Delta (Full (T=10) - Full (T=2, 1+2-Hop)): -0.17 pp (p_t=0.01873, p_w=0.03711)
+  -> Delta (w/o Soft-Purified (T=10) - w/o Soft-Purified (T=2)): -0.25 pp (p_t=0.006853, p_w=0.005859)
+[minesweeper ] Full (T=10)               :  89.51 ± 0.60%
+[minesweeper ] Full (T=2, 1+2-Hop)       :  89.76 ± 0.60%
+[minesweeper ] w/o Soft-Purified (T=10)  :  89.55 ± 0.63%
+[minesweeper ] w/o Soft-Purified (T=2)   :  89.85 ± 0.59%
+  -> Delta (Full (T=10) - Full (T=2, 1+2-Hop)): -0.25 pp (p_t=2.084e-07, p_w=0.001953)
+  -> Delta (w/o Soft-Purified (T=10) - w/o Soft-Purified (T=2)): -0.30 pp (p_t=1.017e-07, p_w=0.001953)
+
+=== TASK 2: +HARD-TUNED WITH q IN [0.60, 0.70, 0.80, 0.90, 1.00] ===
+[roman-empire | dice      20%] Hard-Tuned(q<=1.0):  78.21 ± 0.37% (avg_q=1.00, q=1.0 count=10/10)
+[roman-empire | dice      40%] Hard-Tuned(q<=1.0):  76.42 ± 0.43% (avg_q=1.00, q=1.0 count=10/10)
+[roman-empire | grad_edge 20%] Hard-Tuned(q<=1.0):  76.39 ± 0.36% (avg_q=0.99, q=1.0 count=9/10)
+[roman-empire | grad_edge 40%] Hard-Tuned(q<=1.0):  73.86 ± 0.65% (avg_q=0.90, q=1.0 count=2/10)
+[cora         | dice      20%] Hard-Tuned(q<=1.0):  84.54 ± 1.62% (avg_q=0.90, q=1.0 count=0/10)
+[cora         | dice      40%] Hard-Tuned(q<=1.0):  81.61 ± 1.37% (avg_q=0.83, q=1.0 count=2/10)
+[cora         | grad_edge 20%] Hard-Tuned(q<=1.0):  85.11 ± 0.97% (avg_q=0.84, q=1.0 count=0/10)
+[cora         | grad_edge 40%] Hard-Tuned(q<=1.0):  83.63 ± 1.67% (avg_q=0.69, q=1.0 count=0/10)
