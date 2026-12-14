@@ -1,0 +1,179 @@
+
+================ Running R3 task: backbone_pruning ================
+[backbone_prune] roman-empire | dice      20% | ParityGNN + Hard-Jaccard :  70.78 ± 0.38%
+[backbone_prune] roman-empire | dice      20% | ParityGNN + Hard-Warmup  :  70.94 ± 0.39%
+[backbone_prune] roman-empire | dice      40% | ParityGNN + Hard-Jaccard :  70.41 ± 0.41%
+[backbone_prune] roman-empire | dice      40% | ParityGNN + Hard-Warmup  :  70.06 ± 0.40%
+[backbone_prune] roman-empire | grad_edge 20% | ParityGNN + Hard-Jaccard :  70.99 ± 0.48%
+[backbone_prune] roman-empire | grad_edge 20% | ParityGNN + Hard-Warmup  :  71.47 ± 0.35%
+[backbone_prune] roman-empire | grad_edge 40% | ParityGNN + Hard-Jaccard :  70.38 ± 0.53%
+[backbone_prune] roman-empire | grad_edge 40% | ParityGNN + Hard-Warmup  :  70.93 ± 0.48%
+[backbone_prune] cora         | dice      20% | ParityGNN + Hard-Jaccard :  83.61 ± 1.83%
+[backbone_prune] cora         | dice      20% | ParityGNN + Hard-Warmup  :  79.96 ± 1.47%
+[backbone_prune] cora         | dice      40% | ParityGNN + Hard-Jaccard :  81.50 ± 1.21%
+[backbone_prune] cora         | dice      40% | ParityGNN + Hard-Warmup  :  79.56 ± 1.48%
+[backbone_prune] cora         | grad_edge 20% | ParityGNN + Hard-Jaccard :  84.60 ± 1.26%
+[backbone_prune] cora         | grad_edge 20% | ParityGNN + Hard-Warmup  :  81.48 ± 1.38%
+[backbone_prune] cora         | grad_edge 40% | ParityGNN + Hard-Jaccard :  81.55 ± 1.49%
+[backbone_prune] cora         | grad_edge 40% | ParityGNN + Hard-Warmup  :  82.35 ± 1.53%
+Saved results/r3_supp_backbone_pruning.csv
+
+================ Running R3 task: pgd_and_feat_attack ================
+[prbcd_pgd] roman-empire | budget= 5% | w/o Soft-Purified :  79.03 ± 0.50%
+[prbcd_pgd] roman-empire | budget= 5% | ParityGNN (Full)  :  79.27 ± 0.47%
+[prbcd_pgd] roman-empire | budget= 5% | Soft-Parity Only  :  78.83 ± 0.66%
+[prbcd_pgd] roman-empire | budget= 5% | Soft-Parity + Raw :  79.30 ± 0.46%
+[prbcd_pgd] roman-empire | budget= 5% | H2GCN-Lite        :  76.83 ± 0.54%
+[prbcd_pgd] roman-empire | budget= 5% | EvenNet           :  67.39 ± 0.46%
+[prbcd_pgd] roman-empire | budget= 5% | GNNGuard          :  42.82 ± 0.59%
+[prbcd_pgd] roman-empire | budget=10% | w/o Soft-Purified :  78.39 ± 0.57%
+[prbcd_pgd] roman-empire | budget=10% | ParityGNN (Full)  :  78.47 ± 0.48%
+[prbcd_pgd] roman-empire | budget=10% | Soft-Parity Only  :  78.19 ± 0.68%
+[prbcd_pgd] roman-empire | budget=10% | Soft-Parity + Raw :  78.52 ± 0.50%
+[prbcd_pgd] roman-empire | budget=10% | H2GCN-Lite        :  75.99 ± 0.44%
+[prbcd_pgd] roman-empire | budget=10% | EvenNet           :  67.12 ± 0.51%
+[prbcd_pgd] roman-empire | budget=10% | GNNGuard          :  42.69 ± 0.62%
+[prbcd_pgd] cora         | budget= 5% | w/o Soft-Purified :  86.64 ± 0.91%
+[prbcd_pgd] cora         | budget= 5% | ParityGNN (Full)  :  86.93 ± 0.44%
+[prbcd_pgd] cora         | budget= 5% | Soft-Parity Only  :  86.68 ± 0.88%
+[prbcd_pgd] cora         | budget= 5% | Soft-Parity + Raw :  86.53 ± 0.91%
+[prbcd_pgd] cora         | budget= 5% | H2GCN-Lite        :  87.46 ± 0.65%
+[prbcd_pgd] cora         | budget= 5% | EvenNet           :  86.48 ± 1.00%
+[prbcd_pgd] cora         | budget= 5% | GNNGuard          :  86.97 ± 0.58%
+[prbcd_pgd] cora         | budget=10% | w/o Soft-Purified :  85.49 ± 1.18%
+[prbcd_pgd] cora         | budget=10% | ParityGNN (Full)  :  85.49 ± 1.21%
+[prbcd_pgd] cora         | budget=10% | Soft-Parity Only  :  86.00 ± 1.15%
+[prbcd_pgd] cora         | budget=10% | Soft-Parity + Raw :  85.57 ± 0.91%
+[prbcd_pgd] cora         | budget=10% | H2GCN-Lite        :  86.37 ± 1.10%
+[prbcd_pgd] cora         | budget=10% | EvenNet           :  85.33 ± 1.36%
+[prbcd_pgd] cora         | budget=10% | GNNGuard          :  86.06 ± 0.89%
+Saved results/r3_supp_pgd_topo_attack.csv
+[feat_noise] roman-empire | gaussian 0.10 | w/o Soft-Purified :  79.64 ± 0.43%
+[feat_noise] roman-empire | gaussian 0.10 | ParityGNN (Full)  :  79.73 ± 0.38%
+[feat_noise] roman-empire | gaussian 0.10 | Soft-Parity Only  :  79.11 ± 0.57%
+[feat_noise] roman-empire | gaussian 0.10 | Soft-Parity + Raw :  79.95 ± 0.40%
+[feat_noise] roman-empire | gaussian 0.10 | H2GCN-Lite        :  77.91 ± 0.50%
+[feat_noise] roman-empire | gaussian 0.10 | EvenNet           :  67.63 ± 0.58%
+[feat_noise] roman-empire | gaussian 0.30 | w/o Soft-Purified :  77.45 ± 0.45%
+[feat_noise] roman-empire | gaussian 0.30 | ParityGNN (Full)  :  77.44 ± 0.58%
+[feat_noise] roman-empire | gaussian 0.30 | Soft-Parity Only  :  76.91 ± 0.45%
+[feat_noise] roman-empire | gaussian 0.30 | Soft-Parity + Raw :  77.48 ± 0.37%
+[feat_noise] roman-empire | gaussian 0.30 | H2GCN-Lite        :  76.22 ± 0.56%
+[feat_noise] roman-empire | gaussian 0.30 | EvenNet           :  65.57 ± 0.46%
+[feat_noise] roman-empire | gaussian 0.50 | w/o Soft-Purified :  74.45 ± 0.45%
+[feat_noise] roman-empire | gaussian 0.50 | ParityGNN (Full)  :  74.24 ± 0.56%
+[feat_noise] roman-empire | gaussian 0.50 | Soft-Parity Only  :  73.87 ± 0.48%
+[feat_noise] roman-empire | gaussian 0.50 | Soft-Parity + Raw :  74.47 ± 0.48%
+[feat_noise] roman-empire | gaussian 0.50 | H2GCN-Lite        :  74.07 ± 0.59%
+[feat_noise] roman-empire | gaussian 0.50 | EvenNet           :  63.11 ± 0.35%
+[feat_noise] roman-empire | mask     0.20 | w/o Soft-Purified :  78.12 ± 0.61%
+[feat_noise] roman-empire | mask     0.20 | ParityGNN (Full)  :  78.14 ± 0.43%
+[feat_noise] roman-empire | mask     0.20 | Soft-Parity Only  :  77.59 ± 0.57%
+[feat_noise] roman-empire | mask     0.20 | Soft-Parity + Raw :  78.24 ± 0.23%
+[feat_noise] roman-empire | mask     0.20 | H2GCN-Lite        :  75.91 ± 0.54%
+[feat_noise] roman-empire | mask     0.20 | EvenNet           :  65.94 ± 0.46%
+[feat_noise] roman-empire | mask     0.40 | w/o Soft-Purified :  75.36 ± 0.65%
+[feat_noise] roman-empire | mask     0.40 | ParityGNN (Full)  :  75.32 ± 0.46%
+[feat_noise] roman-empire | mask     0.40 | Soft-Parity Only  :  75.00 ± 0.46%
+[feat_noise] roman-empire | mask     0.40 | Soft-Parity + Raw :  75.37 ± 0.53%
+[feat_noise] roman-empire | mask     0.40 | H2GCN-Lite        :  73.33 ± 0.48%
+[feat_noise] roman-empire | mask     0.40 | EvenNet           :  63.34 ± 0.45%
+[feat_noise] cora         | gaussian 0.10 | w/o Soft-Purified :  87.99 ± 0.72%
+[feat_noise] cora         | gaussian 0.10 | ParityGNN (Full)  :  87.99 ± 1.32%
+[feat_noise] cora         | gaussian 0.10 | Soft-Parity Only  :  88.14 ± 0.68%
+[feat_noise] cora         | gaussian 0.10 | Soft-Parity + Raw :  87.48 ± 1.23%
+[feat_noise] cora         | gaussian 0.10 | H2GCN-Lite        :  88.65 ± 0.75%
+[feat_noise] cora         | gaussian 0.10 | EvenNet           :  87.83 ± 1.01%
+[feat_noise] cora         | gaussian 0.30 | w/o Soft-Purified :  87.92 ± 1.02%
+[feat_noise] cora         | gaussian 0.30 | ParityGNN (Full)  :  87.81 ± 1.05%
+[feat_noise] cora         | gaussian 0.30 | Soft-Parity Only  :  88.12 ± 0.80%
+[feat_noise] cora         | gaussian 0.30 | Soft-Parity + Raw :  87.68 ± 0.79%
+[feat_noise] cora         | gaussian 0.30 | H2GCN-Lite        :  88.07 ± 0.72%
+[feat_noise] cora         | gaussian 0.30 | EvenNet           :  87.55 ± 1.38%
+[feat_noise] cora         | gaussian 0.50 | w/o Soft-Purified :  87.50 ± 1.04%
+[feat_noise] cora         | gaussian 0.50 | ParityGNN (Full)  :  87.39 ± 0.97%
+[feat_noise] cora         | gaussian 0.50 | Soft-Parity Only  :  88.10 ± 0.71%
+[feat_noise] cora         | gaussian 0.50 | Soft-Parity + Raw :  87.35 ± 1.21%
+[feat_noise] cora         | gaussian 0.50 | H2GCN-Lite        :  88.01 ± 0.96%
+[feat_noise] cora         | gaussian 0.50 | EvenNet           :  86.86 ± 1.21%
+[feat_noise] cora         | mask     0.20 | w/o Soft-Purified :  87.70 ± 0.89%
+[feat_noise] cora         | mask     0.20 | ParityGNN (Full)  :  87.55 ± 1.17%
+[feat_noise] cora         | mask     0.20 | Soft-Parity Only  :  87.61 ± 1.00%
+[feat_noise] cora         | mask     0.20 | Soft-Parity + Raw :  87.21 ± 0.62%
+[feat_noise] cora         | mask     0.20 | H2GCN-Lite        :  88.27 ± 0.73%
+[feat_noise] cora         | mask     0.20 | EvenNet           :  86.48 ± 1.60%
+[feat_noise] cora         | mask     0.40 | w/o Soft-Purified :  86.73 ± 0.73%
+[feat_noise] cora         | mask     0.40 | ParityGNN (Full)  :  86.35 ± 0.87%
+[feat_noise] cora         | mask     0.40 | Soft-Parity Only  :  86.82 ± 1.00%
+[feat_noise] cora         | mask     0.40 | Soft-Parity + Raw :  86.68 ± 0.96%
+[feat_noise] cora         | mask     0.40 | H2GCN-Lite        :  87.81 ± 0.84%
+[feat_noise] cora         | mask     0.40 | EvenNet           :  85.58 ± 1.28%
+Saved results/r3_supp_feat_noise.csv
+
+================ Running R3 task: variants_clean ================
+[clean_11] roman-empire   | Soft-Parity Only  :  79.59 ± 0.62% | params=46226 | 6.11s | 296.0MB
+[clean_11] roman-empire   | Soft-Parity + Raw :  80.31 ± 0.55% | params=51346 | 11.31s | 393.7MB
+[clean_11] roman-empire   | EvenNet           :  67.98 ± 0.55% | params=40856 | 2.53s | 198.9MB
+[clean_11] amazon-ratings | Soft-Parity Only  :  50.22 ± 0.63% | params=41221 | 6.71s | 314.2MB
+[clean_11] amazon-ratings | Soft-Parity + Raw :  50.09 ± 0.40% | params=43013 | 12.51s | 416.4MB
+[clean_11] amazon-ratings | EvenNet           :  45.42 ± 0.45% | params=39179 | 2.82s | 204.9MB
+[clean_11] minesweeper    | Soft-Parity Only  :  89.44 ± 0.62% | params=2562 | 3.62s | 118.1MB
+[clean_11] minesweeper    | Soft-Parity + Raw :  89.64 ± 0.59% | params=3586 | 5.96s | 159.5MB
+[clean_11] minesweeper    | EvenNet           :  66.91 ± 1.07% | params=1288 | 3.48s | 71.7MB
+[clean_11] tolokers       | Soft-Parity Only  :  78.67 ± 0.79% | params=2946 | 4.14s | 160.7MB
+[clean_11] tolokers       | Soft-Parity + Raw :  79.29 ± 0.95% | params=3970 | 6.92s | 209.6MB
+[clean_11] tolokers       | EvenNet           :  72.12 ± 1.07% | params=1672 | 9.04s | 165.0MB
+[clean_11] texas          | Soft-Parity Only  :  86.22 ± 5.85% | params=110405 | 1.05s | 22.7MB
+[clean_11] texas          | Soft-Parity + Raw :  81.62 ± 5.51% | params=111301 | 1.44s | 23.0MB
+[clean_11] texas          | EvenNet           :  82.43 ± 3.25% | params=109387 | 2.32s | 22.5MB
+[clean_11] cornell        | Soft-Parity Only  :  76.22 ± 4.49% | params=110405 | 1.04s | 23.4MB
+[clean_11] cornell        | Soft-Parity + Raw :  74.86 ± 2.43% | params=111301 | 1.44s | 23.7MB
+[clean_11] cornell        | EvenNet           :  75.95 ± 4.59% | params=109387 | 2.34s | 23.0MB
+[clean_11] wisconsin      | Soft-Parity Only  :  85.69 ± 5.82% | params=110405 | 1.06s | 24.2MB
+[clean_11] wisconsin      | Soft-Parity + Raw :  85.49 ± 5.35% | params=111301 | 1.45s | 24.6MB
+[clean_11] wisconsin      | EvenNet           :  84.90 ± 3.93% | params=109387 | 2.36s | 23.8MB
+[clean_11] actor          | Soft-Parity Only  :  35.21 ± 0.95% | params=61061 | 1.73s | 126.6MB
+[clean_11] actor          | Soft-Parity + Raw :  35.22 ± 1.14% | params=61957 | 2.86s | 140.4MB
+[clean_11] actor          | EvenNet           :  35.64 ± 1.03% | params=60043 | 2.51s | 109.3MB
+[clean_11] cora           | Soft-Parity Only  :  87.97 ± 0.86% | params=93511 | 1.13s | 66.5MB
+[clean_11] cora           | Soft-Parity + Raw :  87.92 ± 0.99% | params=94663 | 1.62s | 71.5MB
+[clean_11] cora           | EvenNet           :  87.41 ± 1.08% | params=92237 | 2.38s | 61.0MB
+[clean_11] citeseer       | Soft-Parity Only  :  75.64 ± 1.02% | params=238598 | 1.29s | 135.4MB
+[clean_11] citeseer       | Soft-Parity + Raw :  74.40 ± 0.85% | params=239622 | 1.78s | 141.3MB
+[clean_11] citeseer       | EvenNet           :  74.75 ± 1.49% | params=237452 | 2.43s | 135.5MB
+[clean_11] pubmed         | Soft-Parity Only  :  88.87 ± 0.41% | params=33027 | 3.62s | 229.7MB
+[clean_11] pubmed         | Soft-Parity + Raw :  88.91 ± 0.40% | params=33667 | 6.52s | 264.5MB
+[clean_11] pubmed         | EvenNet           :  87.94 ± 0.43% | params=32265 | 2.57s | 180.1MB
+Saved results/r3_supp_variants_clean.csv
+
+================ Running R3 task: sim_diagnostics ================
+[sim_diag] cora           | random_40     | gap=+0.2594 | d_mu=-0.0741 | AUROC=0.8409 | overlap=0.103
+[sim_diag] cora           | dice_40       | gap=+0.3109 | d_mu=-0.0723 | AUROC=0.9091 | overlap=0.020
+[sim_diag] cora           | margin_hub_40 | gap=+0.3708 | d_mu=-0.1059 | AUROC=0.9454 | overlap=0.008
+[sim_diag] cora           | prbcd_10      | gap=+0.2104 | d_mu=-0.0190 | AUROC=0.8181 | overlap=0.074
+[sim_diag] roman-empire   | random_40     | gap=+0.0052 | d_mu=-0.0015 | AUROC=0.5095 | overlap=0.496
+[sim_diag] roman-empire   | dice_40       | gap=+0.0226 | d_mu=-0.0165 | AUROC=0.5299 | overlap=0.465
+[sim_diag] roman-empire   | margin_hub_40 | gap=+0.1501 | d_mu=-0.0429 | AUROC=0.6928 | overlap=0.236
+[sim_diag] roman-empire   | prbcd_10      | gap=+0.0959 | d_mu=-0.0083 | AUROC=0.6248 | overlap=0.335
+[sim_diag] amazon-ratings | random_40     | gap=+0.0428 | d_mu=-0.0122 | AUROC=0.6366 | overlap=0.295
+[sim_diag] amazon-ratings | dice_40       | gap=+0.0470 | d_mu=-0.0096 | AUROC=0.6446 | overlap=0.283
+[sim_diag] amazon-ratings | margin_hub_40 | gap=+0.0448 | d_mu=-0.0128 | AUROC=0.6399 | overlap=0.290
+[sim_diag] amazon-ratings | prbcd_10      | gap=+0.0839 | d_mu=-0.0073 | AUROC=0.7181 | overlap=0.178
+[sim_diag] minesweeper    | random_40     | gap=+0.0023 | d_mu=-0.0007 | AUROC=0.5022 | overlap=0.507
+[sim_diag] minesweeper    | dice_40       | gap=+0.0029 | d_mu=-0.0012 | AUROC=0.5041 | overlap=0.548
+[sim_diag] minesweeper    | margin_hub_40 | gap=+0.0034 | d_mu=-0.0010 | AUROC=0.4777 | overlap=0.521
+[sim_diag] minesweeper    | prbcd_10      | gap=+0.0359 | d_mu=-0.0014 | AUROC=0.6325 | overlap=0.374
+Saved results/r3_supp_sim_diagnostics.csv
+
+================ Running R3 task: h2gcn_clean_lowlabel ================
+[h2gcn_clean_low] roman-empire | ratio= 5% | H2GCN-Lite:  69.10 ± 0.43%
+[h2gcn_clean_low] roman-empire | ratio=10% | H2GCN-Lite:  73.25 ± 0.29%
+[h2gcn_clean_low] roman-empire | ratio=20% | H2GCN-Lite:  76.21 ± 0.23%
+[h2gcn_clean_low] roman-empire | ratio=48% | H2GCN-Lite:  78.08 ± 0.35%
+[h2gcn_clean_low] cora         | ratio= 5% | H2GCN-Lite:  79.49 ± 0.84%
+[h2gcn_clean_low] cora         | ratio=10% | H2GCN-Lite:  82.85 ± 0.98%
+[h2gcn_clean_low] cora         | ratio=20% | H2GCN-Lite:  85.77 ± 0.59%
+[h2gcn_clean_low] cora         | ratio=48% | H2GCN-Lite:  88.60 ± 0.69%
+Saved results/r3_supp_h2gcn_clean_lowlabel.csv
+
+All requested R3 tasks completed in 5369.7s.

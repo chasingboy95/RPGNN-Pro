@@ -1,0 +1,9 @@
+[iso_t3] roman-empire | ParityGNN (Cached)       | params= 48786 |   8.51s |  322.9 MB
+[iso_t3] roman-empire | ParityGNN (Cold-Start)   | params= 48786 |  11.34s |  689.2 MB
+[iso_t3] roman-empire | DSA-GNN (Matched K=10)   | params= 42064 |  20.87s |  622.0 MB
+[iso_t3] roman-empire | DSA-GNN (Val-Tuned)      | params= 42067 |  26.97s |  699.7 MB
+[iso_t3] minesweeper  | ParityGNN (Cached)       | params=  3074 |   4.76s |  128.6 MB
+[iso_t3] minesweeper  | ParityGNN (Cold-Start)   | params=  3074 |   6.09s |  300.0 MB
+[iso_t3] minesweeper  | DSA-GNN (Matched K=10)   | params=  1324 |   4.45s |   38.8 MB
+[iso_t3] minesweeper  | DSA-GNN (Val-Tuned)      | params=  1327 |   5.08s |   39.6 MB
+Saved results/v10_dsagnn_iso_timing.csv

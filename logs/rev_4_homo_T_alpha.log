@@ -1,0 +1,16 @@
+Running KBS revision experiments on device=cuda | tasks=['homo_T_alpha']
+
+================ TASK: homo_T_alpha ================
+[homo_T_alpha] cora       alpha=0.15 T=10:  87.85 ± 0.97%
+[homo_T_alpha] cora       alpha=0.15 T=20:  87.90 ± 1.02%
+[homo_T_alpha] cora       alpha=0.15 T=30:  87.88 ± 1.10%
+[homo_T_alpha] cora       alpha=0.50 T=10:  87.92 ± 0.72%
+[homo_T_alpha] citeseer   alpha=0.15 T=10:  74.64 ± 1.09%
+[homo_T_alpha] citeseer   alpha=0.15 T=20:  74.90 ± 1.14%
+[homo_T_alpha] citeseer   alpha=0.15 T=30:  74.90 ± 1.26%
+[homo_T_alpha] citeseer   alpha=0.50 T=10:  75.07 ± 1.11%
+[homo_T_alpha] pubmed     alpha=0.15 T=10:  88.96 ± 0.46%
+[homo_T_alpha] pubmed     alpha=0.15 T=20:  88.96 ± 0.46%
+[homo_T_alpha] pubmed     alpha=0.15 T=30:  88.92 ± 0.40%
+[homo_T_alpha] pubmed     alpha=0.50 T=10:  88.94 ± 0.39%
+Saved results/rev_homo_T_alpha.csv

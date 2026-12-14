@@ -1,0 +1,21 @@
+Running KBS Phase-2 suite on device=cuda, tasks=['appnp_and_classic']
+[appnp_classic] roman-empire   | APPNP             :  69.12 ± 0.33% | 2.33s | 122.6 MB
+[appnp_classic] amazon-ratings | APPNP             :  41.33 ± 0.36% | 2.29s | 117.7 MB
+[appnp_classic] minesweeper    | APPNP             :  65.79 ± 1.16% | 2.97s | 35.9 MB
+[appnp_classic] tolokers       | APPNP             :  69.84 ± 1.54% | 3.05s | 83.0 MB
+[appnp_classic] texas          | APPNP             :  62.70 ± 8.36% | 2.04s | 21.0 MB
+[appnp_classic] texas          | GCN+Res+LN        :  81.08 ± 4.52% | 1.13s | 21.4 MB
+[appnp_classic] texas          | GraphSAGE+Res+LN  :  81.62 ± 4.49% | 1.29s | 21.5 MB
+[appnp_classic] cornell        | APPNP             :  55.41 ± 8.22% | 2.09s | 21.0 MB
+[appnp_classic] cornell        | GCN+Res+LN        :  69.19 ± 5.69% | 1.12s | 21.4 MB
+[appnp_classic] cornell        | GraphSAGE+Res+LN  :  75.14 ± 5.10% | 1.27s | 21.5 MB
+[appnp_classic] wisconsin      | APPNP             :  70.98 ± 5.53% | 2.03s | 22.7 MB
+[appnp_classic] wisconsin      | GCN+Res+LN        :  82.55 ± 5.29% | 1.08s | 23.2 MB
+[appnp_classic] wisconsin      | GraphSAGE+Res+LN  :  83.73 ± 4.48% | 1.25s | 23.3 MB
+[appnp_classic] actor          | APPNP             :  34.79 ± 0.84% | 2.12s | 82.4 MB
+[appnp_classic] actor          | GCN+Res+LN        :  34.36 ± 0.64% | 1.16s | 120.8 MB
+[appnp_classic] actor          | GraphSAGE+Res+LN  :  36.16 ± 1.05% | 1.29s | 104.7 MB
+[appnp_classic] cora           | APPNP             :  89.36 ± 1.22% | 2.09s | 51.0 MB
+[appnp_classic] citeseer       | APPNP             :  76.35 ± 1.12% | 2.23s | 125.2 MB
+[appnp_classic] pubmed         | APPNP             :  87.47 ± 0.31% | 2.24s | 110.6 MB
+Saved results/rev2_appnp_and_classic.csv

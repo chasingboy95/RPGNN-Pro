@@ -1,0 +1,12 @@
+
+==================== roman-empire (N=22662, F=300, C=18) ====================
+[ParityGNN Full]   80.18 ± 0.58% | pre=2.72s | 20.91 ms/ep | 300ep=6.27s | peak=467.5 MB
+[DSA-GNN Matched]  72.82 ± 0.47% | pre=0.00s | 36.30 ms/ep | 300ep=10.89s | peak=698.0 MB
+[DSA-GNN Tuned]    73.79 ± 0.41% (Ko=11,Ke=15,G=0.6,E=0.1,do=0.3,lr=0.01) | pre=0.00s | 46.53 ms/ep | 300ep=13.96s | peak=779.6 MB
+
+==================== minesweeper (N=10000, F=7, C=2) ====================
+[ParityGNN Full]   89.52 ± 0.59% | pre=0.64s | 9.33 ms/ep | 300ep=2.80s | peak=193.4 MB
+[DSA-GNN Matched]  87.86 ± 1.92% | pre=0.00s | 6.49 ms/ep | 300ep=1.95s | peak=64.3 MB
+[DSA-GNN Tuned]    90.68 ± 0.61% (Ko=11,Ke=15,G=0.6,E=0.1,do=0.3,lr=0.01) | pre=0.00s | 7.41 ms/ep | 300ep=2.22s | peak=65.2 MB
+
+Saved results/v9_dsagnn_comparison.csv

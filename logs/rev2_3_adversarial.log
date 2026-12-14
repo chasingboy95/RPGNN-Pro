@@ -1,0 +1,14 @@
+Running KBS Phase-2 suite on device=cuda, tasks=['adversarial_robustness']
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/root/RPGNN-Pro/experiments/run_kbs_phase2.py", line 1233, in <module>
+    main()
+  File "/root/RPGNN-Pro/experiments/run_kbs_phase2.py", line 1225, in main
+    run_task_adversarial(args, device)
+  File "/root/RPGNN-Pro/experiments/run_kbs_phase2.py", line 823, in run_task_adversarial
+    _build_parity_ops_for_split(
+  File "/root/RPGNN-Pro/experiments/run_kbs_phase2.py", line 550, in _build_parity_ops_for_split
+    odd_raw, even_raw = compute_parity_rwr_topm(
+    ^^^^^^^^^^^^^^^^^
+ValueError: too many values to unpack (expected 2)

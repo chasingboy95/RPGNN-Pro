@@ -1,0 +1,25 @@
+Running KBS revision experiments on device=cuda | tasks=['baselines']
+
+================ TASK: baselines ================
+[baselines] roman-empire   | APPNP             :  57.46 ± 1.03% | 2.36s | 125.7 MB
+[baselines] roman-empire   | GCN+Res+LN        :  76.58 ± 0.52% | 2.46s | 249.4 MB
+[baselines] roman-empire   | GraphSAGE+Res+LN  :  84.53 ± 0.49% | 2.35s | 216.1 MB
+[baselines] amazon-ratings | APPNP             :  40.46 ± 0.51% | 2.27s | 125.1 MB
+[baselines] amazon-ratings | GCN+Res+LN        :  47.59 ± 0.47% | 3.70s | 378.7 MB
+[baselines] amazon-ratings | GraphSAGE+Res+LN  :  50.41 ± 0.46% | 3.24s | 268.4 MB
+[baselines] minesweeper    | APPNP             :  66.88 ± 1.17% | 3.04s | 36.4 MB
+[baselines] minesweeper    | GCN+Res+LN        :  89.67 ± 0.62% | 2.44s | 147.1 MB
+[baselines] minesweeper    | GraphSAGE+Res+LN  :  90.65 ± 0.60% | 2.27s | 98.9 MB
+[baselines] tolokers       | APPNP             :  72.18 ± 1.32% | 3.09s | 119.4 MB
+[baselines] tolokers       | GCN+Res+LN        :  83.71 ± 0.83% | 10.78s | 1142.3 MB
+[baselines] tolokers       | GraphSAGE+Res+LN  :  82.22 ± 0.54% | 7.28s | 590.8 MB
+[baselines] cora           | APPNP             :  85.04 ± 2.12% | 2.09s | 51.0 MB
+[baselines] cora           | GCN+Res+LN        :  87.15 ± 1.29% | 1.08s | 59.2 MB
+[baselines] cora           | GraphSAGE+Res+LN  :  88.07 ± 1.09% | 1.25s | 56.3 MB
+[baselines] citeseer       | APPNP             :  75.77 ± 0.99% | 2.31s | 125.2 MB
+[baselines] citeseer       | GCN+Res+LN        :  75.77 ± 1.08% | 1.17s | 126.0 MB
+[baselines] citeseer       | GraphSAGE+Res+LN  :  75.19 ± 1.42% | 1.27s | 125.4 MB
+[baselines] pubmed         | APPNP             :  80.16 ± 2.07% | 2.28s | 114.4 MB
+[baselines] pubmed         | GCN+Res+LN        :  88.91 ± 0.46% | 1.65s | 187.7 MB
+[baselines] pubmed         | GraphSAGE+Res+LN  :  89.03 ± 0.44% | 1.62s | 156.8 MB
+Saved results/rev_strong_baselines.csv

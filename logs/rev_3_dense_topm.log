@@ -1,0 +1,9 @@
+Running KBS revision experiments on device=cuda | tasks=['dense_topm']
+
+================ TASK: dense_topm ================
+[dense_topm] tolokers M= 16:  78.73 ± 0.72% | 3.78s | 812.6 MB
+[dense_topm] tolokers M= 32:  79.24 ± 0.76% | 5.50s | 831.0 MB
+[dense_topm] tolokers M= 64:  79.60 ± 0.78% | 9.04s | 866.6 MB
+[dense_topm] tolokers M=128:  79.95 ± 0.79% | 15.91s | 938.7 MB
+[dense_topm] tolokers M=256:  80.01 ± 0.74% | 29.72s | 1081.7 MB
+Saved results/rev_tolokers_topm.csv

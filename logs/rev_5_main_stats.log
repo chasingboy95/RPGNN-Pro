@@ -1,0 +1,15 @@
+Running KBS revision experiments on device=cuda | tasks=['main_stats']
+
+================ TASK: main_stats ================
+[main_stats] roman-empire  :  80.06 ± 0.34% | Mem: 586.5 MB
+[main_stats] amazon-ratings:  49.90 ± 0.54% | Mem: 698.5 MB
+[main_stats] minesweeper   :  89.49 ± 0.62% | Mem: 342.6 MB
+[main_stats] tolokers      :  79.25 ± 0.75% | Mem: 210.5 MB
+[main_stats] texas         :  85.41 ± 4.71% | Mem: 116.4 MB
+[main_stats] cornell       :  74.32 ± 5.02% | Mem: 110.4 MB
+[main_stats] wisconsin     :  84.31 ± 4.30% | Mem: 112.0 MB
+[main_stats] actor         :  34.97 ± 0.85% | Mem: 321.1 MB
+[main_stats] cora          :  88.07 ± 0.82% | Mem: 140.3 MB
+[main_stats] citeseer      :  74.48 ± 1.02% | Mem: 176.0 MB
+[main_stats] pubmed        :  88.91 ± 0.46% | Mem: 246.2 MB
+Saved results/rev_main_11datasets_full_stats.csv

@@ -1,0 +1,83 @@
+Running KBS Phase-2 suite on device=cuda, tasks=['adversarial_robustness', 'low_label_stress']
+[adv] roman-empire | dice      20% | ParityGNN (Full)             :  78.38 ± 0.42%
+[adv] roman-empire | dice      20% | ParityGNN (Soft-Parity Only) :  77.81 ± 0.35%
+[adv] roman-empire | dice      20% | ParityGNN (Soft-Parity + Raw):  78.45 ± 0.48%
+[adv] roman-empire | dice      20% | H2GCN-Lite                   :  76.28 ± 0.34%
+[adv] roman-empire | dice      20% | GNNGuard                     :  42.04 ± 0.45%
+[adv] roman-empire | dice      20% | GCN-Jaccard                  :  44.09 ± 0.27%
+[adv] roman-empire | dice      40% | ParityGNN (Full)             :  76.70 ± 0.37%
+[adv] roman-empire | dice      40% | ParityGNN (Soft-Parity Only) :  76.27 ± 0.34%
+[adv] roman-empire | dice      40% | ParityGNN (Soft-Parity + Raw):  76.87 ± 0.48%
+[adv] roman-empire | dice      40% | H2GCN-Lite                   :  74.54 ± 0.57%
+[adv] roman-empire | dice      40% | GNNGuard                     :  41.48 ± 0.53%
+[adv] roman-empire | dice      40% | GCN-Jaccard                  :  43.37 ± 0.41%
+[adv] roman-empire | grad_edge 20% | ParityGNN (Full)             :  76.53 ± 0.39%
+[adv] roman-empire | grad_edge 20% | ParityGNN (Soft-Parity Only) :  76.49 ± 0.62%
+[adv] roman-empire | grad_edge 20% | ParityGNN (Soft-Parity + Raw):  76.55 ± 0.40%
+[adv] roman-empire | grad_edge 20% | H2GCN-Lite                   :  76.18 ± 0.53%
+[adv] roman-empire | grad_edge 20% | GNNGuard                     :  43.06 ± 0.45%
+[adv] roman-empire | grad_edge 20% | GCN-Jaccard                  :  44.31 ± 0.46%
+[adv] roman-empire | grad_edge 40% | ParityGNN (Full)             :  73.92 ± 0.45%
+[adv] roman-empire | grad_edge 40% | ParityGNN (Soft-Parity Only) :  74.34 ± 0.67%
+[adv] roman-empire | grad_edge 40% | ParityGNN (Soft-Parity + Raw):  74.34 ± 0.66%
+[adv] roman-empire | grad_edge 40% | H2GCN-Lite                   :  75.12 ± 0.57%
+[adv] roman-empire | grad_edge 40% | GNNGuard                     :  41.74 ± 0.56%
+[adv] roman-empire | grad_edge 40% | GCN-Jaccard                  :  42.95 ± 0.44%
+[adv] cora         | dice      20% | ParityGNN (Full)             :  84.47 ± 1.08%
+[adv] cora         | dice      20% | ParityGNN (Soft-Parity Only) :  84.87 ± 0.92%
+[adv] cora         | dice      20% | ParityGNN (Soft-Parity + Raw):  84.07 ± 1.14%
+[adv] cora         | dice      20% | H2GCN-Lite                   :  86.09 ± 0.72%
+[adv] cora         | dice      20% | GNNGuard                     :  85.18 ± 1.09%
+[adv] cora         | dice      20% | GCN-Jaccard                  :  84.67 ± 1.26%
+[adv] cora         | dice      40% | ParityGNN (Full)             :  80.73 ± 1.46%
+[adv] cora         | dice      40% | ParityGNN (Soft-Parity Only) :  80.80 ± 1.81%
+[adv] cora         | dice      40% | ParityGNN (Soft-Parity + Raw):  80.24 ± 2.17%
+[adv] cora         | dice      40% | H2GCN-Lite                   :  82.37 ± 1.73%
+[adv] cora         | dice      40% | GNNGuard                     :  82.65 ± 1.45%
+[adv] cora         | dice      40% | GCN-Jaccard                  :  80.16 ± 2.00%
+[adv] cora         | grad_edge 20% | ParityGNN (Full)             :  85.20 ± 1.05%
+[adv] cora         | grad_edge 20% | ParityGNN (Soft-Parity Only) :  86.11 ± 0.97%
+[adv] cora         | grad_edge 20% | ParityGNN (Soft-Parity + Raw):  85.51 ± 0.71%
+[adv] cora         | grad_edge 20% | H2GCN-Lite                   :  87.26 ± 0.73%
+[adv] cora         | grad_edge 20% | GNNGuard                     :  86.66 ± 0.99%
+[adv] cora         | grad_edge 20% | GCN-Jaccard                  :  85.62 ± 1.31%
+[adv] cora         | grad_edge 40% | ParityGNN (Full)             :  82.57 ± 1.46%
+[adv] cora         | grad_edge 40% | ParityGNN (Soft-Parity Only) :  83.78 ± 1.36%
+[adv] cora         | grad_edge 40% | ParityGNN (Soft-Parity + Raw):  81.79 ± 1.33%
+[adv] cora         | grad_edge 40% | H2GCN-Lite                   :  85.80 ± 0.84%
+[adv] cora         | grad_edge 40% | GNNGuard                     :  84.16 ± 1.01%
+[adv] cora         | grad_edge 40% | GCN-Jaccard                  :  82.74 ± 1.40%
+Saved results/rev2_adversarial_robustness.csv
+[low_label] roman-empire | train= 5% | MLP               :  59.42 ± 0.48% (p_t=1.000)
+[low_label] roman-empire | train= 5% | w/o Soft-Purified :  68.36 ± 0.61% (p_t=1.000)
+[low_label] roman-empire | train= 5% | ParityGNN (Full)  :  68.15 ± 0.62% (p_t=0.194)
+[low_label] roman-empire | train= 5% | Soft-Parity Only  :  67.65 ± 0.65% (p_t=0.000)
+[low_label] roman-empire | train=10% | MLP               :  62.36 ± 0.36% (p_t=1.000)
+[low_label] roman-empire | train=10% | w/o Soft-Purified :  72.44 ± 0.29% (p_t=1.000)
+[low_label] roman-empire | train=10% | ParityGNN (Full)  :  72.50 ± 0.38% (p_t=0.517)
+[low_label] roman-empire | train=10% | Soft-Parity Only  :  71.87 ± 0.39% (p_t=0.001)
+[low_label] roman-empire | train=20% | MLP               :  64.17 ± 0.22% (p_t=1.000)
+[low_label] roman-empire | train=20% | w/o Soft-Purified :  76.31 ± 0.27% (p_t=1.000)
+[low_label] roman-empire | train=20% | ParityGNN (Full)  :  76.33 ± 0.34% (p_t=0.848)
+[low_label] roman-empire | train=20% | Soft-Parity Only  :  75.73 ± 0.27% (p_t=0.000)
+[low_label] roman-empire | train=48% | MLP               :  65.60 ± 0.51% (p_t=1.000)
+[low_label] roman-empire | train=48% | w/o Soft-Purified :  79.89 ± 0.48% (p_t=1.000)
+[low_label] roman-empire | train=48% | ParityGNN (Full)  :  80.06 ± 0.58% (p_t=0.060)
+[low_label] roman-empire | train=48% | Soft-Parity Only  :  79.42 ± 0.40% (p_t=0.002)
+[low_label] cora         | train= 5% | MLP               :  58.61 ± 1.23% (p_t=1.000)
+[low_label] cora         | train= 5% | w/o Soft-Purified :  80.98 ± 0.73% (p_t=1.000)
+[low_label] cora         | train= 5% | ParityGNN (Full)  :  80.87 ± 1.04% (p_t=0.721)
+[low_label] cora         | train= 5% | Soft-Parity Only  :  81.06 ± 0.57% (p_t=0.703)
+[low_label] cora         | train=10% | MLP               :  65.17 ± 1.30% (p_t=1.000)
+[low_label] cora         | train=10% | w/o Soft-Purified :  83.07 ± 1.53% (p_t=1.000)
+[low_label] cora         | train=10% | ParityGNN (Full)  :  82.92 ± 1.51% (p_t=0.689)
+[low_label] cora         | train=10% | Soft-Parity Only  :  83.37 ± 1.21% (p_t=0.358)
+[low_label] cora         | train=20% | MLP               :  70.36 ± 1.23% (p_t=1.000)
+[low_label] cora         | train=20% | w/o Soft-Purified :  85.58 ± 1.05% (p_t=1.000)
+[low_label] cora         | train=20% | ParityGNN (Full)  :  85.09 ± 0.79% (p_t=0.032)
+[low_label] cora         | train=20% | Soft-Parity Only  :  85.66 ± 0.86% (p_t=0.703)
+[low_label] cora         | train=48% | MLP               :  76.55 ± 1.16% (p_t=1.000)
+[low_label] cora         | train=48% | w/o Soft-Purified :  87.94 ± 0.83% (p_t=1.000)
+[low_label] cora         | train=48% | ParityGNN (Full)  :  87.85 ± 1.09% (p_t=0.784)
+[low_label] cora         | train=48% | Soft-Parity Only  :  88.05 ± 0.89% (p_t=0.739)
+Saved results/rev2_low_label_stress.csv

@@ -1,0 +1,23 @@
+[matched_parity] roman-empire | ParityGNN (Full, M=32+32, 4d)  | params= 48786 | 8026.47 +/- 57.66
+[matched_parity] roman-empire | Merged All (M=32, 3d)          | params= 46226 | 7809.74 +/- 61.25
+[matched_parity] roman-empire | Merged All (M=64, 3d)          | params= 46226 | 7824.21 +/- 48.69
+[matched_parity] roman-empire | Merged All (M=64 dup, 4d)      | params= 48786 | 7830.22 +/- 51.61
+[matched_parity] roman-empire | Rank-Split All (M=32+32, 4d)   | params= 48786 | 7790.33 +/- 53.61
+[matched_parity] minesweeper  | ParityGNN (Full, M=32+32, 4d)  | params=  3074 | 8951.68 +/- 58.50
+[matched_parity] minesweeper  | Merged All (M=32, 3d)          | params=  2562 | 8375.86 +/- 77.17
+[matched_parity] minesweeper  | Merged All (M=64, 3d)          | params=  2562 | 8362.13 +/- 76.01
+[matched_parity] minesweeper  | Merged All (M=64 dup, 4d)      | params=  3074 | 8354.32 +/- 75.61
+[matched_parity] minesweeper  | Rank-Split All (M=32+32, 4d)   | params=  3074 | 8441.22 +/- 74.59
+Saved results/v7_matched_parity_ablation.csv
+[gcn_noself] roman-empire   | 5585.60 +/- 53.27
+[gcn_noself] amazon-ratings | 4314.55 +/- 29.07
+[gcn_noself] minesweeper    | 6801.53 +/- 108.91
+[gcn_noself] tolokers       | 7478.46 +/- 105.76
+[gcn_noself] texas          | 6837.84 +/- 783.78
+[gcn_noself] cornell        | 5810.81 +/- 472.01
+[gcn_noself] wisconsin      | 6627.45 +/- 517.29
+[gcn_noself] actor          | 2951.97 +/- 105.59
+[gcn_noself] cora           | 8638.69 +/- 122.74
+[gcn_noself] citeseer       | 7337.80 +/- 126.00
+[gcn_noself] pubmed         | 8437.66 +/- 38.77
+Saved results/v7_gcn_noselfloop_std.csv
