@@ -1,0 +1,194 @@
+=== 1. run_kbs_revision.py (lines 351-425) ===
+                )
+            ei_clean, _ = remove_self_loops(ei.to(device))
+
+            scores = {
+                "full": [],
+                "no_pur": [],
+                "soft_parity_only": [],
+                "soft_parity_plus_raw": [],
+            }
+            for sid, (tr_m, va_m, te_m) in enumerate(splits):
+                set_seed(args.seed + sid)
+                op_dict = get_or_build_operators(
+                    dataset_name=f"{ds}_{noise_type}{int(ratio * 100)}",
+                    split_id=sid,
+                    edge_index=ei,
+                    x=data.x,
+                    y=data.y,
+                    tr_mask=tr_m,
+                    num_nodes=data.num_nodes,
+                    alpha=hp["alpha"],
+                    temp=hp["temp"],
+                    top_m=hp["top_m"],
+                    zero_diag=True,
+                    soft_mode="soft",
+                    need_all=False,
+                    cache_dir=args.cache_dir,
+                    use_cache=not args.no_cache,
+                    device=device,
+                    show_progress=False,
+                )
+                # Build soft-weighted parity channels (odd & even on P_soft)
+                set_seed(args.seed + sid)
+                h_warm = get_warmup_features(data.x, data.y, tr_m, device=device)
+                sim = compute_edge_cosine(ei_clean, h_warm)
+                w_soft = torch.sigmoid(
+                    (sim - sim.mean()) / max(hp["temp"], 1e-6)
+                )
+                sp_odd, sp_even = build_weighted_parity_rwr(
+                    ei_clean,
+                    data.num_nodes,
+                    edge_weight=w_soft,
+                    alpha=hp["alpha"],
+                    num_iters=10,
+                    top_m=hp["top_m"],
+                    zero_diag=True,
+                    device=device,
+                )
+
+                variant_ops = {
+                    "full": [op_dict["odd"], op_dict["even"], op_dict["pur"]],
+                    "no_pur": [op_dict["odd"], op_dict["even"]],
+                    "soft_parity_only": [sp_odd, sp_even],
+                    "soft_parity_plus_raw": [
+                        op_dict["odd"],
+                        op_dict["even"],
+                        sp_odd,
+                        sp_even,
+                    ],
+                }
+                tr_d, va_d, te_d = tr_m.to(device), va_m.to(device), te_m.to(device)
+                for vname, ops in variant_ops.items():
+                    set_seed(args.seed + sid)
+                    m = ParityGNN(
+                        in_dim,
+                        hp["hidden"],
+                        out_dim,
+                        num_ops=len(ops),
+                        dropout=hp["dropout"],
+                    ).to(device)
+                    sc, _ = train_and_eval(
+                        m,
+                        lambda: m(x, ops),
+                        y,
+                        tr_d,
+                        va_d,
+=== 2. inject_random_noise_edges in src/graph_ops.py ===
+57:def inject_random_noise_edges(
+58-    edge_index: torch.Tensor,
+59-    num_nodes: int,
+60-    noise_ratio: float,
+61-    seed: int = 42,
+62-) -> torch.Tensor:
+63-    """Inject round(noise_ratio * |E|) unique non-existing undirected noise edges.
+64-
+65-    Deterministic per (seed, noise_ratio) with RNG seed = seed + round(noise_ratio * 1000).
+66-    Returns a clean, undirected, self-loop-free, coalesced edge_index on the input device.
+67-    """
+68-    orig_device = edge_index.device
+69-    ei_clean, _ = remove_self_loops(edge_index.detach().cpu())
+70-    ei_clean = coalesce(to_undirected(ei_clean, num_nodes=num_nodes), num_nodes=num_nodes)
+71-    if noise_ratio <= 0.0 or num_nodes < 2:
+72-        return ei_clean.to(orig_device)
+73-
+74-    src = ei_clean[0].numpy()
+75-    dst = ei_clean[1].numpy()
+76-    mask = src < dst
+77-    u_exist = src[mask].astype(np.int64)
+78-    v_exist = dst[mask].astype(np.int64)
+79-
+80-    num_noise = int(round(noise_ratio * len(u_exist)))
+81-    if num_noise <= 0:
+82-        return ei_clean.to(orig_device)
+83-
+84-    existing_codes = set((u_exist * num_nodes + v_exist).tolist())
+85-    rng = np.random.default_rng(seed + int(round(noise_ratio * 1000)))
+86-
+87-    added_u, added_v = [], []
+=== 3. run_kbs_v7_matched_ablation.py (lines 81-165) ===
+        k_eff = min(m_tot, num_nodes)
+        vals, idx = torch.topk(R, k=k_eff, dim=1)
+        pos_mask = vals > 1e-12
+
+        # Band 1: ranks 0..m_each-1
+        v1 = vals[:, :m_each] * pos_mask[:, :m_each]
+        i1 = idx[:, :m_each]
+        s1 = v1.sum(dim=1, keepdim=True).clamp(min=1e-12)
+        v1 = v1 / s1
+        m1 = v1 > 1e-12
+        rr1 = torch.arange(start, end, device=device).unsqueeze(1).expand_as(i1)[m1]
+        r1_rows.append(rr1)
+        r1_cols.append(i1[m1])
+        r1_vals.append(v1[m1])
+
+        # Band 2: ranks m_each..2*m_each-1
+        v2 = vals[:, m_each:k_eff] * pos_mask[:, m_each:k_eff]
+        i2 = idx[:, m_each:k_eff]
+        s2 = v2.sum(dim=1, keepdim=True).clamp(min=1e-12)
+        v2 = v2 / s2
+        m2 = v2 > 1e-12
+        rr2 = torch.arange(start, end, device=device).unsqueeze(1).expand_as(i2)[m2]
+        r2_rows.append(rr2)
+        r2_cols.append(i2[m2])
+        r2_vals.append(v2[m2])
+
+    op1 = torch.sparse_coo_tensor(
+        torch.stack([torch.cat(r1_rows), torch.cat(r1_cols)], dim=0),
+        torch.cat(r1_vals),
+        (num_nodes, num_nodes),
+        device=device,
+    ).coalesce()
+    op2 = torch.sparse_coo_tensor(
+        torch.stack([torch.cat(r2_rows), torch.cat(r2_cols)], dim=0),
+        torch.cat(r2_vals),
+        (num_nodes, num_nodes),
+        device=device,
+    ).coalesce()
+    return op1, op2
+
+
+def run_matched_parity_ablation(device: str):
+    out_csv = "results/v7_matched_parity_ablation.csv"
+    os.makedirs("results", exist_ok=True)
+    rows = []
+
+    for ds in ["roman-empire", "minesweeper"]:
+        hp = get_hparams(ds)
+        is_bin = is_binary_dataset(ds)
+        data, in_dim, out_dim = get_dataset(ds)
+        splits = get_splits(data, num_splits=10, seed=42)
+        x, y = data.x.to(device), data.y.to(device)
+
+        odd32, even32, all32 = compute_parity_rwr_topm(
+            data.edge_index, data.num_nodes, alpha=hp["alpha"],
+            num_iters=10, top_m=32, zero_diag=True, device=device
+        )
+        _, _, all64 = compute_parity_rwr_topm(
+            data.edge_index, data.num_nodes, alpha=hp["alpha"],
+            num_iters=10, top_m=64, zero_diag=True, device=device
+        )
+        all_r1, all_r2 = build_all_rwr_rank_split(
+            data.edge_index, data.num_nodes, alpha=hp["alpha"],
+            num_iters=10, m_each=32, zero_diag=True, device=device
+        )
+
+        pur_ops = []
+        for s, (tr_m, _, _) in enumerate(splits):
+            set_seed(42 + s)
+            h_warm = get_warmup_features(data.x, data.y, tr_m, device=device)
+            pur_op = compute_soft_purified_rwr_topm(
+                data.edge_index, h_warm, data.num_nodes, alpha=hp["alpha"],
+                temp=hp["temp"], num_iters=10, top_m=32, zero_diag=True, device=device
+            )
+            pur_ops.append(pur_op)
+
+        configs = [
+            ("ParityGNN (Full, M=32+32, 4d)",  lambda p: [odd32, even32, p]),
+            ("Merged All (M=32, 3d)",          lambda p: [all32, p]),
+            ("Merged All (M=64, 3d)",          lambda p: [all64, p]),
+            ("Merged All (M=64 dup, 4d)",      lambda p: [all64, all64, p]),
+            ("Rank-Split All (M=32+32, 4d)",   lambda p: [all_r1, all_r2, p]),
+        ]
+
+        for name, op_fn in configs:
